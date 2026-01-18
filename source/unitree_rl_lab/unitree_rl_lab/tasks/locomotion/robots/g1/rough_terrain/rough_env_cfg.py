@@ -159,28 +159,28 @@ class MySceneCfg(InteractiveSceneCfg):
     # )
 
 
-    # camera = CameraCfg(
-    #     # name="camera",                         # ★ 一定要叫 "camera"：和 SceneEntityCfg("camera") 对齐
-    #     prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",  # 挂在机器人 base 下（会作为其子 prim）
-    #     update_period=1.0/30.0,                     # 10 Hz（和 ObsTerm 的 refresh_hz=10.0 对齐）
-    #     width=640, height=480,                 # ★ 保证 >= 64x48，建议 160x120 或 320x240
-    #     data_types=["distance_to_image_plane"],                  # 你目前 ObsTerm 用的是 data_type="depth"
-    #     spawn=sim_utils.PinholeCameraCfg(
-    #         focal_length=9.731,
-    #         focus_distance=400.0,
-    #         horizontal_aperture=16.0,
-    #         # clipping_range=(0.1, 6.0),       # ★ 近远裁剪，避免过近无效；远处>6m 直接裁掉
+    camera = CameraCfg(
+        # name="camera",                         # ★ 一定要叫 "camera"：和 SceneEntityCfg("camera") 对齐
+        prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",  # 挂在机器人 base 下（会作为其子 prim）
+        update_period=1.0/30.0,                     # 10 Hz（和 ObsTerm 的 refresh_hz=10.0 对齐）
+        width=640, height=480,                 # ★ 保证 >= 64x48，建议 160x120 或 320x240
+        data_types=["distance_to_image_plane"],                  # 你目前 ObsTerm 用的是 data_type="depth"
+        spawn=sim_utils.PinholeCameraCfg(
+            focal_length=9.731,
+            focus_distance=400.0,
+            horizontal_aperture=16.0,
+            # clipping_range=(0.1, 6.0),       # ★ 近远裁剪，避免过近无效；远处>6m 直接裁掉
 
-    #     ),
-    #     offset=CameraCfg.OffsetCfg(
-    #         pos=(0.05, 0.0, 0.43),            # 相机装在机身前上方
+        ),
+        offset=CameraCfg.OffsetCfg(
+            pos=(0.05, 0.0, 0.43),            # 相机装在机身前上方
  
-    #         rot=euler_xyz_to_quat( math.radians(90.0), math.radians(180.0), math.radians(50.0)),
+            rot=euler_xyz_to_quat( math.radians(90.0), math.radians(180.0), math.radians(50.0)),
 
-    #         convention="ros",
-    #     ),
+            convention="ros",
+        ),
 
-    # )
+    )
 
     # 接触力
     contact_forces = ContactSensorCfg(
@@ -281,24 +281,24 @@ class ObservationsCfg:
         #     clip=None,
         # )
 
-        # forward_depth = ObsTerm(
-        #     func=mdp.depth_image_flat,
-        #     params=dict(
-        #         sensor_cfg=SceneEntityCfg("camera"),
-        #         data_type="distance_to_image_plane",
-        #         convert_perspective_to_orthogonal=False,
-        #         crop_top_bottom=(0, 0),     # 与官方/你自己的相机几何对齐
-        #         crop_left_right=(0, 0),
-        #         out_hw=(48, 64),
-        #         clip_min=0.1,
-        #         clip_max=3.0,
-        #         refresh_hz=30.0,
-        #         delay_s=0.20,
-        #         # control_dt 可不填，函数会从 env 上推断
-        #     ),
-        #     noise=AdditiveGaussianNoiseCfg(std=0.01),
-        #     clip=None,
-        # )
+        forward_depth = ObsTerm(
+            func=mdp.depth_image_flat,
+            params=dict(
+                sensor_cfg=SceneEntityCfg("camera"),
+                data_type="distance_to_image_plane",
+                convert_perspective_to_orthogonal=False,
+                crop_top_bottom=(0, 0),     # 与官方/你自己的相机几何对齐
+                crop_left_right=(0, 0),
+                out_hw=(48, 64),
+                clip_min=0.1,
+                clip_max=3.0,
+                refresh_hz=30.0,
+                delay_s=0.20,
+                # control_dt 可不填，函数会从 env 上推断
+            ),
+            noise=AdditiveGaussianNoiseCfg(std=0.01),
+            clip=None,
+        )
 
         
 
@@ -836,7 +836,7 @@ class LocomotionVelocityRoughEnvCfg(ManagerBasedRLEnvCfg):
 
         self.scene.height_scanner.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
         # self.scene.lidar_sensor.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
-        # self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
+        self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
 
         # Randomization
         # self.events.push_robot = None

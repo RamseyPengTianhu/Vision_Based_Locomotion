@@ -244,7 +244,7 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
 
         self.scene.height_scanner.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
         # self.scene.lidar_sensor.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
-        # self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
+        self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
 
         # Randomization
         # self.events.push_robot = None

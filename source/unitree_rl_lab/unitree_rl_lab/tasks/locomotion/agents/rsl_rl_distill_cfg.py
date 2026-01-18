@@ -48,8 +48,8 @@ class G1RoughDistillRunnerCfg(RslRlOnPolicyRunnerCfg):
 
     policy = RslRlDistillationStudentTeacherCfg(
         # class_name="StudentTeacher",
-        class_name="StudentTeacherBlind",
-        # class_name="StudentTeacherVisual",          # ★ 用新类
+        # class_name="StudentTeacherBlind",
+        class_name="StudentTeacherVisual",          # ★ 用新类
 
         init_noise_std=0.5,          # 建议初期减小一点，稳定分布
         student_hidden_dims=[512, 256, 128],
@@ -59,16 +59,16 @@ class G1RoughDistillRunnerCfg(RslRlOnPolicyRunnerCfg):
 
         # # 视觉参数
         # # ---- 视觉定位 ----
-        # depth_slice=[96, 3168],         # 从 obs 中切出 depth_flat 的位置
-        # image_shape=[1, 48, 64],        # 单帧尺寸 (C,H,W)
-        # history_K=5,                    # ★ 这里控制拼多少帧 latent
-        # visual_latent_size=128,
-        # visual_kwargs=dict(
-        #     channels=[16, 32, 32],
-        #     kernel_sizes=[5, 3, 3],
-        #     strides=[2, 2, 1],
-        #     hidden_sizes=[128],
-        # ),
+        depth_slice=[96, 3168],         # 从 obs 中切出 depth_flat 的位置
+        image_shape=[1, 48, 64],        # 单帧尺寸 (C,H,W)
+        history_K=5,                    # ★ 这里控制拼多少帧 latent
+        visual_latent_size=128,
+        visual_kwargs=dict(
+            channels=[16, 32, 32],
+            kernel_sizes=[5, 3, 3],
+            strides=[2, 2, 1],
+            hidden_sizes=[128],
+        ),
 
     )
 
