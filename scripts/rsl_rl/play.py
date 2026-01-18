@@ -138,6 +138,13 @@ def main():
         # version 2.2 and below
         policy_nn = runner.alg.actor_critic
 
+    # >>>>>>>>>> ADD THESE TWO LINES <<<<<<<<<<
+    # Temporarily disable recurrent interface for clean ONNX export
+    policy_nn.is_recurrent = False
+    if hasattr(policy_nn, "memory_s"):
+        delattr(policy_nn, "memory_s")
+    # >>>>>>>>>> END ADD <<<<<<<<<<
+
     # extract the normalizer
     if hasattr(policy_nn, "actor_obs_normalizer"):
         normalizer = policy_nn.actor_obs_normalizer
@@ -148,8 +155,8 @@ def main():
 
     # export policy to onnx/jit
     export_model_dir = os.path.join(os.path.dirname(resume_path), "exported")
-    export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
-    export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
+    # export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
+    # export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
 
     dt = env.unwrapped.step_dt
 

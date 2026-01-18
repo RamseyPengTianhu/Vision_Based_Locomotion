@@ -1,29 +1,14 @@
-# Distiilation
-python scripts/rsl_rl/train.py   --task=Isaac-Velocity-Rough-G1-Play-v0-Distillation   --num_envs=75   --headless   --enable_cameras   --experiment_name=unitree_g1_29dof_velocity   --run_name=distill_2025-09-18   --load_run=2025-08-24_14-19-08   --checkpoint=model_17499.pt
 
-python scripts/rsl_rl/play.py   --task=Isaac-Velocity-Rough-G1-Play-v0-Distillation_1   --num_envs=1   --enable_cameras 
-python scripts/rsl_rl/play.py   --task=Isaac-Velocity-Rough-G1-Play-v0-Distillation_1   --num_envs=1  --enable_cameras --checkpoint=/home/tianhup/Desktop/unitree_rl_lab/logs/rsl_rl/unitree_g1_29dof_velocity/2025-09-27_16-21-07_distill_2025-09-18/model_4600.pt
-
-python scripts/rsl_rl/play.py   --task=Isaac-Velocity-Rough-G1-Play-v0-Distillation_1   --num_envs=1  --enable_cameras --checkpoint=/home/tianhup/Desktop/unitree_rl_lab/logs/rsl_rl/unitree_g1_29dof_velocity/2025-11-05_14-40-15_distill_2025-09-18/model_5600.pt
-python scripts/rsl_rl/play.py 
-  --task=Isaac-Velocity-Rough-G1-Play-v0-Distillation_1   --num_envs=1 
 
 
 for 5090 training
 
 stage 1: 
-Use UNITREE_G1_29DOF_MINIMAL_CFG
-python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Rough
-Phase 2
-Use ROBOT_CFG + Phase2 Reward
-python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-11-29_21-12-18   --checkpoint=model_19999.pt   --resume
-python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-12-16_17-21-56   --checkpoint=model_7500.pt   --resume
-python scripts/rsl_rl/play.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-11-27_20-12-56   --checkpoint=model_9999.pt
-Phase 3
-Distillation 
-python scripts/rsl_rl/train_v1.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000   --headless   --experiment_name=g1_rough   --run_name=student_blind_v1   --load_run=2025-11-28_04-10-25_g1_rough   --checkpoint=model_23500.pt
 
-/home/tianhup/unitree_rl_lab/logs/rsl_rl/g1_rough/2025-11-30_10-55-06/model_15000.pt
+conda activat neuro
+python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Neuro
+
+
 
 
 # Unitree RL Lab — G1 Sim2Real 部署指南

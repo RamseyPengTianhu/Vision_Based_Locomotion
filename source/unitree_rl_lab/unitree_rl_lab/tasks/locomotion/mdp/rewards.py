@@ -11,6 +11,7 @@ from isaaclab.assets import Articulation, RigidObject
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.sensors import ContactSensor
 
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
@@ -36,6 +37,23 @@ def stand_still(
     reward = torch.sum(torch.abs(asset.data.joint_pos - asset.data.default_joint_pos), dim=1)
     cmd_norm = torch.norm(env.command_manager.get_command(command_name), dim=1)
     return reward * (cmd_norm < 0.1)
+
+
+def stand_still_v2(
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+    threshold: float = 0.15,
+    offset: float = 1.0,
+) -> torch.Tensor:
+    """Penalize moving when there is no velocity command."""
+    asset = env.scene[asset_cfg.name]
+    dof_error = torch.sum(torch.abs(asset.data.joint_pos - asset.data.default_joint_pos), dim=1)
+    return (
+        (dof_error - offset)
+        * (torch.norm(env.command_manager.get_command(command_name)[:, :2], dim=1) < threshold)
+        * (torch.abs(env.command_manager.get_command(command_name)[:, 2]) < threshold)
+    )
 
 
 """
@@ -267,3 +285,24 @@ def feet_too_near_humanoid(
     feet_pos = asset.data.body_pos_w[:, asset_cfg.body_ids, :]
     distance = torch.norm(feet_pos[:, 0] - feet_pos[:, 1], dim=-1)
     return (threshold - distance).clamp(min=0)
+
+
+
+def feet_orientation_contact(
+    env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """Reward feet being oriented vertically when in contact with the ground."""
+    # extract the used quantities (to enable type-hinting)
+    asset: RigidObject = env.scene[asset_cfg.name]
+    left_quat = asset.data.body_quat_w[:, asset_cfg.body_ids[0], :]
+    left_projected_gravity = quat_apply_inverse(left_quat, asset.data.GRAVITY_VEC_W)
+    right_quat = asset.data.body_quat_w[:, asset_cfg.body_ids[1], :]
+    right_projected_gravity = quat_apply_inverse(right_quat, asset.data.GRAVITY_VEC_W)
+    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+    net_contact_forces = contact_sensor.data.net_forces_w_history
+    is_contact = torch.max(torch.norm(net_contact_forces[:, :, sensor_cfg.body_ids], dim=-1), dim=1)[0] > 1
+
+    return (
+        torch.sum(torch.square(left_projected_gravity[:, :2]), dim=-1) ** 0.5 * is_contact[:, 0]
+        + torch.sum(torch.square(right_projected_gravity[:, :2]), dim=-1) ** 0.5 * is_contact[:, 1]
+    )

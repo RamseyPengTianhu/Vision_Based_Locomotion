@@ -175,12 +175,12 @@ class G1Rewards(RewardsCfg):
         },
     )
 
-    # base_angular_velocity = RewTerm(func=mdp.ang_vel_xy_l2, weight=-0.05)
-    # joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-0.001)
-    # joint_acc = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7)
-    # action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.05)
-    # dof_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-5.0)
-    # energy = RewTerm(func=mdp.energy, weight=-2e-5)
+    base_angular_velocity = RewTerm(func=mdp.ang_vel_xy_l2, weight=-0.05)
+    joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-0.001)
+    joint_acc = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7)
+    action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.05)
+    dof_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-5.0)
+    energy = RewTerm(func=mdp.energy, weight=-2e-5)
 
 
 
@@ -236,9 +236,9 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
         # Scene
 
         # print("[DEBUG] G1_MINIMAL_CFG.spawn.usd_path =", G1_MINIMAL_CFG.spawn.usd_path)
-        self.scene.robot = UNITREE_G1_29DOF_MINIMAL_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        # self.scene.robot = UNITREE_G1_29DOF_MINIMAL_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
         # self.scene.robot = UNITREE_G1_29DOF_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-        # self.scene.robot = UNITREE_G1_29DOF_CFG_Previous.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        self.scene.robot = UNITREE_G1_29DOF_CFG_Previous.replace(prim_path="{ENV_REGEX_NS}/Robot")
         # self.scene.robot = ROBOT_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
 
 
@@ -252,7 +252,7 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.events.push_robot.interval_range_s = (5.0, 5.0)
         self.events.push_robot.params = {"velocity_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}}
 
-        # self.events.add_base_mass = None
+        self.events.add_base_mass = None
         self.events.physics_material.mode = "startup"
         self.events.physics_material.params = {
             "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
@@ -261,12 +261,12 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
             "restitution_range": (0.0, 0.0),
             "num_buckets": 64,
         }
-        self.events.add_base_mass.mode = "startup"
-        self.events.add_base_mass.params = {
-            "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
-            "mass_distribution_params": (-1.0, 3.0),
-            "operation": "add",
-        }
+        # self.events.add_base_mass.mode = "startup"
+        # self.events.add_base_mass.params = {
+        #     "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
+        #     "mass_distribution_params": (-1.0, 3.0),
+        #     "operation": "add",
+        # }
 
         self.events.reset_robot_joints.params["position_range"] = (1.0, 1.0)
         self.events.base_external_force_torque.params["asset_cfg"].body_names = ["torso_link"]
@@ -379,9 +379,9 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
         # )
 
         # Commands
-        self.commands.base_velocity.ranges.lin_vel_x = (-0.5, 1.6)
+        self.commands.base_velocity.ranges.lin_vel_x = (-0.5, 1.5)
         self.commands.base_velocity.ranges.lin_vel_y = (-0.5, 0.5)
-        self.commands.base_velocity.ranges.ang_vel_z = (-1, 1)
+        self.commands.base_velocity.ranges.ang_vel_z = (-1.57, 1.57)
 
         # terminations
         self.terminations.base_contact.params["sensor_cfg"].body_names = "torso_link"
@@ -407,11 +407,11 @@ class G1RoughEnvCfg_PLAY(G1RoughEnvCfg):
         
         self.commands.base_velocity.ranges.lin_vel_x = (1.0, 1.0)
         self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
-        # self.commands.base_velocity.ranges.ang_vel_z = (-0.5, 0.5)
+        self.commands.base_velocity.ranges.ang_vel_z = (-0.5, 0.5)
         # self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.0)
         # self.commands.base_velocity.ranges.lin_vel_y = (-0.0, 0.0)
-        self.commands.base_velocity.ranges.ang_vel_z = (-0.0, 0.0)
-        # self.commands.base_velocity.ranges.heading = (0.0, 0.0)
+        # self.commands.base_velocity.ranges.ang_vel_z = (-0.0, 0.0)
+        self.commands.base_velocity.ranges.heading = (0.0, 0.0)
         # disable randomization for play
         self.observations.policy.enable_corruption = False
         # remove random pushing
@@ -450,5 +450,5 @@ class G1RoughEnvCfg_PLAY(G1RoughEnvCfg):
         # self.observations.policy.forward_depth.params["data_type"] = "distance_to_camera"
 
         # 打开调试可视化（Scene Debug 的开关；图像还是要在 Viewport 切换 AOV）
-        # if hasattr(self.scene, "debug_vis"):
-        #     self.scene.debug_vis.camera = True
+        if hasattr(self.scene, "debug_vis"):
+            self.scene.debug_vis.camera = True

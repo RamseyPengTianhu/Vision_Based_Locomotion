@@ -27,3 +27,17 @@ gym.register(
         ),
     },
 )
+
+gym.register(
+    id="Unitree-G1-29dof-Rough-Distill_Play",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.rough_env_distillation_cfg:G1RoughEnvCfg_PLAY",
+        "play_env_cfg_entry_point": f"{__name__}.rough_env_distillation_cfg:G1RoughEnvCfg_PLAY",
+
+        "rsl_rl_cfg_entry_point": (
+            "unitree_rl_lab.tasks.locomotion.agents.rsl_rl_distill_cfg:G1RoughDistillRunnerCfg"
+        ),
+    },
+)

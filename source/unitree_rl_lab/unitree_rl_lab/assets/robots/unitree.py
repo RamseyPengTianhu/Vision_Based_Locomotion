@@ -547,8 +547,7 @@ UNITREE_G1_29DOF_MINIMAL_CFG = UnitreeArticulationCfg(
 
 UNITREE_G1_29DOF_CFG_Previous = UnitreeArticulationCfg(
     spawn=sim_utils.UsdFileCfg(
-        # usd_path=f"/home/tianhup/Desktop/unitree_rl_lab/unitree_model/G1/29dof/usd
-        /g1_29dof_rev_1_0/g1_29dof_rev_1_0.usd",
+        # usd_path=f"/home/tianhup/Desktop/unitree_rl_lab/unitree_model/G1/29dof/usd/g1_29dof_rev_1_0/g1_29dof_rev_1_0.usd",
         usd_path=f"{UNITREE_MODEL_DIR}/G1/29dof/usd/g1_29dof_rev_1_0/g1_29dof_rev_1_0.usd",
 
         # usd_path=f"/home/tianhup/Desktop/unitree_rl_lab/unitree_model/G1/29dof/usd/g1_29dof_rev_1_0/g1_29dof_rev_1_0_minimal3.usd",

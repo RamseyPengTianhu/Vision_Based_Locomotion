@@ -37,7 +37,7 @@ from unitree_rl_lab.tasks.locomotion import mdp
 
 
 # 预置地形
-from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG  # isort: skip
+from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG, ROUGH_TERRAINS_CFG_Hard  # isort: skip
 def euler_xyz_to_quat(roll, pitch, yaw):
     """
     Convert Euler angles (XYZ convention) to quaternion (x, y, z, w).
@@ -84,6 +84,7 @@ class MySceneCfg(InteractiveSceneCfg):
         prim_path="/World/ground",
         terrain_type="generator",
         terrain_generator=ROUGH_TERRAINS_CFG,
+        # terrain_generator=ROUGH_TERRAINS_CFG_Hard,
         max_init_terrain_level=5,
         collision_group=-1,
         physics_material=sim_utils.RigidBodyMaterialCfg(
@@ -158,39 +159,28 @@ class MySceneCfg(InteractiveSceneCfg):
     # )
 
 
-    # camera = CameraCfg(
-    #     # name="camera",                         # ★ 一定要叫 "camera"：和 SceneEntityCfg("camera") 对齐
-    #     prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",  # 挂在机器人 base 下（会作为其子 prim）
-    #     update_period=1.0/30.0,                     # 10 Hz（和 ObsTerm 的 refresh_hz=10.0 对齐）
-    #     width=848, height=480,                 # ★ 保证 >= 64x48，建议 160x120 或 320x240
-    #     data_types=["distance_to_image_plane"],                  # 你目前 ObsTerm 用的是 data_type="depth"
-    #     spawn=sim_utils.PinholeCameraCfg(
-    #         focal_length=8.43,
-    #         focus_distance=400.0,
-    #         horizontal_aperture=16.0,
-    #         clipping_range=(0.1, 6.0),       # ★ 近远裁剪，避免过近无效；远处>6m 直接裁掉
-    #     ),
-    #     offset=CameraCfg.OffsetCfg(
-    #         pos=(0.05, 0.0, 0.37),            # 相机装在机身前上方
-    #         # 让相机朝前、略微俯视（根据你的机器人坐标系微调）
-    #         # 这个四元数要确保“往前 + 稍微向下 10~20°”
-    #         # rot=(0.436, -0.560, 0.560, -0.430),
-    #         # rot=(0.342, -0.615, 0.615, -0.342),    # 新俯视角
-    #         # rot = (0.383, -0.597, 0.597, -0.383),   # pitch ≈ -30°
-    #         # rot=euler_xyz_to_quat(0.0, 0.0, math.radians(-30.0)),
-    #         # rot=euler_xyz_to_quat(0.0, 0.0, math.radians(-30.0)),
-    #         # rot=euler_xyz_to_quat(0.0, 0.0, math.radians(-45.0)),
-    #         rot=euler_xyz_to_quat( math.radians(90.0), math.radians(180.0), math.radians(40.0)),
-    #         # rot=euler_xyz_to_quat(0.0, math.radians(90.0), 0.0),
+    camera = CameraCfg(
+        # name="camera",                         # ★ 一定要叫 "camera"：和 SceneEntityCfg("camera") 对齐
+        prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",  # 挂在机器人 base 下（会作为其子 prim）
+        update_period=1.0/30.0,                     # 10 Hz（和 ObsTerm 的 refresh_hz=10.0 对齐）
+        width=640, height=480,                 # ★ 保证 >= 64x48，建议 160x120 或 320x240
+        data_types=["distance_to_image_plane"],                  # 你目前 ObsTerm 用的是 data_type="depth"
+        spawn=sim_utils.PinholeCameraCfg(
+            focal_length=9.731,
+            focus_distance=400.0,
+            horizontal_aperture=16.0,
+            # clipping_range=(0.1, 6.0),       # ★ 近远裁剪，避免过近无效；远处>6m 直接裁掉
 
-    #         # rot=(0.401, -0.585, 0.585, -0.401),   # pitch ≈ -32°
+        ),
+        offset=CameraCfg.OffsetCfg(
+            pos=(0.05, 0.0, 0.43),            # 相机装在机身前上方
+ 
+            rot=euler_xyz_to_quat( math.radians(90.0), math.radians(180.0), math.radians(50.0)),
 
+            convention="ros",
+        ),
 
-            
-    #         # rot=euler_xyz_to_quat(0.0, math.radians(-15.0), 0.0),  # pitch down 15 deg
-    #         convention="ros",
-    #     ),
-    # )
+    )
 
     # 接触力
     contact_forces = ContactSensorCfg(
@@ -242,107 +232,13 @@ class ObservationsCfg:
     """Observation specifications for the MDP."""
 
     # ---------- Teacher 观测（privileged） ----------
-    # @configclass
-    # class TeacherObsCfg(ObsGroup):
-    #     # base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
-    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
-    #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
-    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
-    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
-    #     last_action = ObsTerm(func=mdp.last_action)
-    #     height_scan = ObsTerm(
-    #         func=mdp.height_scan,
-    #         params={"sensor_cfg": SceneEntityCfg("height_scanner")},
-    #         noise=Unoise(n_min=-0.1, n_max=0.1),
-    #         clip=(-1.0, 1.0),
-    #     )
-
-    #     def __post_init__(self):
-    #         self.history_length = 5
-
-    #         self.enable_corruption = True
-    #         self.concatenate_terms = True
-
-    # # ---------- Student 观测（深度特征） ----------
-    # @configclass
-    # class PolicyStudentCfg(ObsGroup):
-    #     # base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
-    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
-    #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
-    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
-    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
-    #     last_action = ObsTerm(func=mdp.last_action)
-
-    #     # 深度 → 预训练网络 → 特征向量
-    #     # depth_latent = ObsTerm(
-    #     #     func=mdp.depth_cnn_latent,
-    #     #     params=dict(
-    #     #         sensor_cfg=SceneEntityCfg("camera"),
-    #     #         data_type="distance_to_camera",
-    #     #         convert_perspective_to_orthogonal=True,
-    #     #         clip_min=0.0,
-    #     #         clip_max=6.0,
-    #     #         add_gaussian_noise=True,
-    #     #         noise_std=0.02,
-    #     #         out_dim=128,     # ★ 想要多少维 latent 就写多少
-    #     #     ),
-    #     #     noise=None,
-    #     #     clip=None,
-    #     # )
-
-    #     # forward_depth = ObsTerm(
-    #     #     func=mdp.depth_image_flat,
-    #     #     params=dict(
-    #     #         sensor_cfg=SceneEntityCfg("camera"),
-    #     #         data_type="distance_to_image_plane",
-    #     #         convert_perspective_to_orthogonal=False,
-    #     #         crop_top_bottom=(0, 0),     # 与官方/你自己的相机几何对齐
-    #     #         crop_left_right=(0, 0),
-    #     #         out_hw=(48, 64),
-    #     #         clip_min=0.1,
-    #     #         clip_max=6.0,
-    #     #         refresh_hz=30.0,
-    #     #         delay_s=0.20,
-    #     #         # control_dt 可不填，函数会从 env 上推断
-    #     #     ),
-    #     #     noise=AdditiveGaussianNoiseCfg(std=0.01),
-    #     #     clip=None,
-    #     # )
-
-        
-
-        
-
-    #     # lidar_distances = ObsTerm(
-    #     #     func=mdp.height_scan,  # We can reuse height_scan function as it works with any ray caster
-    #     #     params={"sensor_cfg": SceneEntityCfg("lidar_sensor")},
-    #     #     noise=Unoise(n_min=-0.1, n_max=0.1),
-    #     #     clip=(-1.0, 1.0),
-    #     # )
-
-    #     def __post_init__(self):
-    #         self.history_length = 5
-    #         self.enable_corruption = True
-    #         self.concatenate_terms = True  
-
-    # # 绑定观测组
-    # policy: PolicyStudentCfg = PolicyStudentCfg()
-    # teacher: TeacherObsCfg = TeacherObsCfg()
-
     @configclass
-    class PolicyCfg(ObsGroup):
-        """Observations for policy group."""
-
-        # observation terms (order preserved)
+    class TeacherObsCfg(ObsGroup):
         base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
-        # base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2, noise=Unoise(n_min=-0.2, n_max=0.2))
         base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
         projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
         velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
         joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
-        # joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5))
         joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
         last_action = ObsTerm(func=mdp.last_action)
         height_scan = ObsTerm(
@@ -351,14 +247,107 @@ class ObservationsCfg:
             noise=Unoise(n_min=-0.1, n_max=0.1),
             clip=(-1.0, 1.0),
         )
-        # gait_phase = ObsTerm(func=mdp.gait_phase, params={"period": 0.8})
 
         def __post_init__(self):
+
             self.enable_corruption = True
             self.concatenate_terms = True
 
-    # observation groups
-    policy: PolicyCfg = PolicyCfg()
+    # ---------- Student 观测（深度特征） ----------
+    @configclass
+    class PolicyStudentCfg(ObsGroup):
+        # base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
+        base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
+        projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
+        velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
+        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
+        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
+        last_action = ObsTerm(func=mdp.last_action)
+
+        # 深度 → 预训练网络 → 特征向量
+        # depth_latent = ObsTerm(
+        #     func=mdp.depth_cnn_latent,
+        #     params=dict(
+        #         sensor_cfg=SceneEntityCfg("camera"),
+        #         data_type="distance_to_camera",
+        #         convert_perspective_to_orthogonal=True,
+        #         clip_min=0.0,
+        #         clip_max=6.0,
+        #         add_gaussian_noise=True,
+        #         noise_std=0.02,
+        #         out_dim=128,     # ★ 想要多少维 latent 就写多少
+        #     ),
+        #     noise=None,
+        #     clip=None,
+        # )
+
+        forward_depth = ObsTerm(
+            func=mdp.depth_image_flat,
+            params=dict(
+                sensor_cfg=SceneEntityCfg("camera"),
+                data_type="distance_to_image_plane",
+                convert_perspective_to_orthogonal=False,
+                crop_top_bottom=(0, 0),     # 与官方/你自己的相机几何对齐
+                crop_left_right=(0, 0),
+                out_hw=(48, 64),
+                clip_min=0.1,
+                clip_max=3.0,
+                refresh_hz=30.0,
+                delay_s=0.20,
+                # control_dt 可不填，函数会从 env 上推断
+            ),
+            noise=AdditiveGaussianNoiseCfg(std=0.01),
+            clip=None,
+        )
+
+        
+
+        
+
+        # lidar_distances = ObsTerm(
+        #     func=mdp.height_scan,  # We can reuse height_scan function as it works with any ray caster
+        #     params={"sensor_cfg": SceneEntityCfg("lidar_sensor")},
+        #     noise=Unoise(n_min=-0.1, n_max=0.1),
+        #     clip=(-1.0, 1.0),
+        # )
+
+        def __post_init__(self):
+            # self.history_length = 5
+            self.enable_corruption = True
+            self.concatenate_terms = True  
+
+    # 绑定观测组
+    policy: PolicyStudentCfg = PolicyStudentCfg()
+    teacher: TeacherObsCfg = TeacherObsCfg()
+
+    # @configclass
+    # class PolicyCfg(ObsGroup):
+    #     """Observations for policy group."""
+
+    #     # observation terms (order preserved)
+    #     base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
+    #     # base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2, noise=Unoise(n_min=-0.2, n_max=0.2))
+    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
+    #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
+    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
+    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
+    #     # joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5))
+    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
+    #     last_action = ObsTerm(func=mdp.last_action)
+    #     height_scan = ObsTerm(
+    #         func=mdp.height_scan,
+    #         params={"sensor_cfg": SceneEntityCfg("height_scanner")},
+    #         noise=Unoise(n_min=-0.1, n_max=0.1),
+    #         clip=(-1.0, 1.0),
+    #     )
+    #     # gait_phase = ObsTerm(func=mdp.gait_phase, params={"period": 0.8})
+
+    #     def __post_init__(self):
+    #         self.enable_corruption = True
+    #         self.concatenate_terms = True
+
+    # # observation groups
+    # policy: PolicyCfg = PolicyCfg()
 
     # @configclass
     # class CriticCfg(ObsGroup):
@@ -430,7 +419,7 @@ class EventCfg:
     base_external_force_torque = EventTerm(
         func=mdp.apply_external_force_torque,
         mode="reset",
-        params={"asset_cfg": SceneEntityCfg("robot", body_names="base"), "force_range": (0.0, 0.0), "torque_range": (0.0, 0.0)},
+        params={"asset_cfg": SceneEntityCfg("robot", body_names="base"), "force_range": (-0.0, 0.0), "torque_range": (-0.0, 0.0)},
     )
     reset_base = EventTerm(
         func=mdp.reset_root_state_uniform,
@@ -458,6 +447,83 @@ class EventCfg:
         interval_range_s=(10.0, 15.0),
         params={"velocity_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}},
     )
+
+    # ----Phase 2 training----
+    
+    # camera_pose = EventTerm(
+    #     func=mdp.randomize_camera_pose_full,
+    #     mode="reset",
+    #     params=dict(
+    #         camera_cfg=SceneEntityCfg("camera"),
+    #         pos_ranges=dict(x=(-0.01, 0.08), y=(-0.03, 0.03), z=(-0.1, 0.05)),
+    #         rot_ranges_deg=dict(roll=(-3, 3), pitch=(-3, 3), yaw=(-15, 15)),
+    #     ),
+    # )
+
+
+
+    # depth_noise = EventTerm(
+    #     func=mdp.randomize_depth_noise_params,
+    #     mode="reset",
+    #     params=dict(
+    #         sensor_cfg=SceneEntityCfg("camera"),
+    #         near_noise_std=(0.02, 0.05),
+    #         far_noise_std=(0.06, 0.12),
+    #         dropout_prob_range=(0.01, 0.04),
+    #         blackout_block_prob=(0.05, 0.15),
+    #         artifacts_prob=0.20,
+    #         contour_prob=0.30,
+    #         sky_prob=0.20,
+    #         stereo_prob=0.10,
+    #         spike_prob=0.01,
+    #         attr_name="depth_noise_active",
+    #     ),
+    # )
+    # 在 interval 模式下周期性推
+
+    # sustained_push = EventTerm(
+
+    #     func=mdp.sustained_external_force,
+
+    #     mode="interval",
+
+    #     interval_range_s=(10.0, 15.0),
+
+    #     params={
+
+    #         "asset_cfg": SceneEntityCfg("robot", body_names=["torso_link"]),
+
+    #         "force_range": [(-40.0, 40.0), (-40.0, 40.0), (-10.0, 10.0)],
+
+    #         "duration_s": 0.5,
+
+    #         "start_probability": 0.1,
+
+    #         # ✅ 绝对不要写 env_ids！
+
+    #     }
+
+    # )
+
+    # pull_legs = EventTerm(
+
+    #     func=mdp.apply_external_force_torque,
+
+    #     mode="interval",
+
+    #     interval_range_s=(12.0, 20.0),
+
+    #     params={
+
+    #         "asset_cfg": SceneEntityCfg("robot", body_names=[".*_hip_", ".*_torso_", ".*_shoulder_"]),  # 匹配所有腿部件
+
+    #         "force_range": {"x": (-20.0, 20.0), "y": (-20.0, 20.0), "z": (-10.0, 10.0)},
+
+    #         "torque_range": {"x": (-5.0, 5.0), "y": (-5.0, 5.0), "z": (-5.0, 5.0)},
+
+    #     },
+
+    # )
 
     # ========= 新增：reset 时随机相机位姿（基于你指定的绝对范围） =========
     # camera_pose = EventTerm(
@@ -612,47 +678,8 @@ class RewardsCfg:
             )
         },
     )
-    flat_orientation_l2 = RewTerm(func=mdp.flat_orientation_l2, weight=-5.0)
+    flat_orientation_l2 = RewTerm(func=mdp.flat_orientation_l2, weight=-2.5)
 
-    # joint_deviation_arms = RewTerm(
-    #     func=mdp.joint_deviation_l1,
-    #     weight=-0.1,
-    #     params={
-    #         "asset_cfg": SceneEntityCfg(
-    #             "robot",
-    #             joint_names=[
-    #                 ".*_shoulder_pitch_joint",
-    #                 ".*_shoulder_roll_joint",
-    #                 ".*_shoulder_yaw_joint",
-    #                 ".*_elbow_pitch_joint",
-    #                 ".*_elbow_roll_joint",
-    #             ],
-    #         )
-    #     },
-    # )
-    # joint_deviation_fingers = RewTerm(
-    #     func=mdp.joint_deviation_l1,
-    #     weight=-0.05,
-    #     params={
-    #         "asset_cfg": SceneEntityCfg(
-    #             "robot",
-    #             joint_names=[
-    #                 ".*_five_joint",
-    #                 ".*_three_joint",
-    #                 ".*_six_joint",
-    #                 ".*_four_joint",
-    #                 ".*_zero_joint",
-    #                 ".*_one_joint",
-    #                 ".*_two_joint",
-    #             ],
-    #         )
-    #     },
-    # )
-    # joint_deviation_torso = RewTerm(
-    #     func=mdp.joint_deviation_l1,
-    #     weight=-0.1,
-    #     params={"asset_cfg": SceneEntityCfg("robot", joint_names="torso_joint")},
-    # )
     joint_deviation_waists = RewTerm(
             func=mdp.joint_deviation_l1,
             # weight=-0.1,
@@ -669,23 +696,14 @@ class RewardsCfg:
             },
     )
 
-    # base_height = RewTerm(
-    #     func=mdp.base_height_l2,            # 就是你贴的那个函数
-    #     weight=-2.0,                        # 先别太大，-2 ~ -5 都行；和 termination 是互补关系
-    #     params={
-    #         "target_height": 0.74,          # 取你“平地自然站姿的 base_z - 地面高度”，G1 常见 0.74~0.78
-    #         "sensor_cfg": SceneEntityCfg("height_scanner"),
-    #         # asset_cfg 可不写，默认 "robot"
-    #     },
-    # )
 
     base_height = RewTerm(
         func=mdp.base_height_l2_robust,
-        weight=-10.0,
-        # weight=-2.0,
+        # weight=-10.0,
+        weight=-5.0,
         params={
-            "target_height": 0.74,
             # "target_height": 0.74,
+            "target_height": 0.76,
             "sensor_cfg": SceneEntityCfg("height_scanner"),
             # "max_terrain_adjust": 0.3,  # 可调范围 ±0.3m
         }
@@ -700,12 +718,40 @@ class RewardsCfg:
         },
     )
 
-    base_angular_velocity = RewTerm(func=mdp.ang_vel_xy_l2, weight=-0.05)
     joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-0.001)
     joint_acc = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7)
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.05)
     dof_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-5.0)
     energy = RewTerm(func=mdp.energy, weight=-2e-5)
+
+
+    undesired_contacts = RewTerm(
+        func=mdp.undesired_contacts,
+        weight=-1.0,
+        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names="(?!.*ankle.*).*"), "threshold": 1.0},
+    )
+    fly = RewTerm(
+        func=mdp.fly,
+        weight=-1.0,
+        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*ankle_roll.*"), "threshold": 1.0},
+    )
+
+    feet_flat_ori = RewTerm(
+        func=mdp.feet_orientation_contact,
+        weight=-0.4,
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle_roll_link"),
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link"),
+        },
+    )
+    stand_still = RewTerm(func=mdp.stand_still_v2, weight=-0.3, params={"command_name": "base_velocity", "offset": 4.0})
+
+
+    # feet_too_near = RewTerm(
+    #     func=mdp.feet_too_near_humanoid,
+    #     weight=-2.0,
+    #     params={"asset_cfg": SceneEntityCfg("robot", body_names=[".*ankle_roll.*"]), "threshold": 0.2},
+    # )
 
 
 @configclass
@@ -790,10 +836,10 @@ class LocomotionVelocityRoughEnvCfg(ManagerBasedRLEnvCfg):
 
         self.scene.height_scanner.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
         # self.scene.lidar_sensor.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
-        # self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
+        self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
 
         # Randomization
-        self.events.push_robot = None
+        # self.events.push_robot = None
         self.events.add_base_mass = None
         self.events.reset_robot_joints.params["position_range"] = (1.0, 1.0)
         self.events.base_external_force_torque.params["asset_cfg"].body_names = ["torso_link"]
@@ -848,13 +894,14 @@ class LocomotionVelocityRoughEnvCfg_PLAY(LocomotionVelocityRoughEnvCfg):
         self.scene.terrain.max_init_terrain_level = None
         # reduce the number of terrains to save memory
         if self.scene.terrain.terrain_generator is not None:
-            self.scene.terrain.terrain_generator.num_rows = 5
-            self.scene.terrain.terrain_generator.num_cols = 5
+            self.scene.terrain.terrain_generator.num_rows = 10
+            self.scene.terrain.terrain_generator.num_cols = 10
             self.scene.terrain.terrain_generator.curriculum = False
 
         self.commands.base_velocity.ranges.lin_vel_x = (1.0, 1.0)
         self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
-        self.commands.base_velocity.ranges.ang_vel_z = (-1.0, 1.0)
+        # self.commands.base_velocity.ranges.ang_vel_z = (-1.0, 1.0)
+        self.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)
         self.commands.base_velocity.ranges.heading = (0.0, 0.0)
         # disable randomization for play
         self.observations.policy.enable_corruption = False
