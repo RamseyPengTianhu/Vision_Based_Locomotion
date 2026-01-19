@@ -1,5 +1,5 @@
 import math
-
+import torch
 import isaaclab.sim as sim_utils
 import isaaclab.terrains as terrain_gen
 from isaaclab.assets import ArticulationCfg, AssetBaseCfg
@@ -404,3 +404,16 @@ class RobotPlayEnvCfg(RobotEnvCfg):
         self.scene.terrain.terrain_generator.num_rows = 2
         self.scene.terrain.terrain_generator.num_cols = 10
         self.commands.base_velocity.ranges = self.commands.base_velocity.limit_ranges
+
+
+        self.events.strong_push = EventTerm(
+            func=mdp.sustained_external_force,
+            mode="interval",
+            interval_range_s=(3.0, 5.0),
+            params=dict(
+                asset_cfg=SceneEntityCfg("robot", body_names=["torso_link"]),
+                force_range=((-30.0, 30.0), (-30.0, 30.0), (0.0, 0.0)),
+                duration_s=0.2,
+                start_probability=1.0,
+            ),
+        )
