@@ -312,7 +312,7 @@ class ObservationsCfg:
         # )
 
         def __post_init__(self):
-            # self.history_length = 5
+            self.history_length = 5
             self.enable_corruption = True
             self.concatenate_terms = True  
 
