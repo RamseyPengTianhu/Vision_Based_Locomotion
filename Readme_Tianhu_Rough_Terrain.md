@@ -30,7 +30,7 @@ Distillation
 
 for vision based distllation(Depth camera)
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=50   --headless   --enable_cameras   --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_vision  --load_run=2026-01-17_06-59-48_g1_rough   --checkpoint=model_22700.pt
-
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=50   --headless   --enable_cameras   --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_vision  --load_run=2026-01-19_17-14-59_g1_rough   --checkpoint=model_23700.pt
 
 for Blind walking distllation
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000 --headless  --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_blind  --load_run=2026-01-17_06-59-48_g1_rough   --checkpoint=model_22700.pt
