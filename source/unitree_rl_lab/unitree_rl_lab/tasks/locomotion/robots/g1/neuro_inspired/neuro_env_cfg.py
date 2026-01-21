@@ -156,37 +156,43 @@ class EventCfg:
     )
 
 
-# @configclass
-# class CommandsCfg:
-#     """Command specifications for the MDP."""
-
-#     base_velocity = mdp.UniformLevelVelocityCommandCfg(
-#         asset_name="robot",
-#         resampling_time_range=(10.0, 10.0),
-#         rel_standing_envs=0.02,
-#         rel_heading_envs=1.0,
-#         heading_command=False,
-#         debug_vis=True,
-#         ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
-#             lin_vel_x=(-0.1, 0.1), lin_vel_y=(-0.1, 0.1), ang_vel_z=(-0.1, 0.1)
-#         ),
-#         limit_ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
-#             lin_vel_x=(-0.5, 1.0), lin_vel_y=(-0.3, 0.3), ang_vel_z=(-0.2, 0.2)
-#         ),
-#     )
-
-
-    
 @configclass
 class CommandsCfg:
     """Command specifications for the MDP."""
-    # 用 StepVelocityCommandCfg 替换 base_velocity
-    base_velocity = mdp.StepVelocityCommandCfg(
+
+    base_velocity = mdp.UniformLevelVelocityCommandCfg(
         asset_name="robot",
-        forward_vel=0.6,
-        pause_time=(0.3, 0.5),
-        hold_time=(2.0, 3.0),
+        resampling_time_range=(10.0, 10.0),
+        rel_standing_envs=0.02,
+        rel_heading_envs=1.0,
+        heading_command=False,
+        debug_vis=True,
+        # ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
+        #     lin_vel_x=(-0.1, 0.1), lin_vel_y=(-0.1, 0.1), ang_vel_z=(-0.1, 0.1)
+        # ),
+        ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
+            lin_vel_x=(0.5, 0.5), lin_vel_y=(0.0, 0.0), ang_vel_z=(0.0, 0.0)
+        ),
+        # limit_ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
+        #     lin_vel_x=(-0.5, 1.0), lin_vel_y=(-0.3, 0.3), ang_vel_z=(-0.2, 0.2)
+        # ),
+        limit_ranges=mdp.UniformLevelVelocityCommandCfg.Ranges(
+            lin_vel_x=(0.5, 0.5), lin_vel_y=(0.0, 0.0), ang_vel_z=(0.0, 0.0)
+        ),
     )
+
+
+    
+# @configclass
+# class CommandsCfg:
+#     """Command specifications for the MDP."""
+#     # 用 StepVelocityCommandCfg 替换 base_velocity
+#     base_velocity = mdp.StepVelocityCommandCfg(
+#         asset_name="robot",
+#         forward_vel=0.6,
+#         pause_time=(0.3, 0.5),
+#         hold_time=(2.0, 3.0),
+#     )
 
 
 
@@ -417,23 +423,23 @@ class RobotPlayEnvCfg(RobotEnvCfg):
         self.scene.num_envs = 32
         self.scene.terrain.terrain_generator.num_rows = 2
         self.scene.terrain.terrain_generator.num_cols = 10
-        # self.commands.base_velocity.ranges = self.commands.base_velocity.limit_ranges
 
 
-        if hasattr(self.curriculum, "lin_vel_cmd_levels"):
-            self.curriculum.lin_vel_cmd_levels = None
+        # if hasattr(self.curriculum, "lin_vel_cmd_levels"):
+        #     self.curriculum.lin_vel_cmd_levels = None
+
+        self.commands.base_velocity.ranges = self.commands.base_velocity.limit_ranges
 
 
 
-
-        # self.events.strong_push = EventTerm(
-        #     func=mdp.sustained_external_force,
-        #     mode="interval",
-        #     interval_range_s=(3.0, 5.0),
-        #     params=dict(
-        #         asset_cfg=SceneEntityCfg("robot", body_names=["torso_link"]),
-        #         force_range=((-30.0, 30.0), (-30.0, 30.0), (0.0, 0.0)),
-        #         duration_s=0.2,
-        #         start_probability=1.0,
-        #     ),
-        # )
+        self.events.strong_push = EventTerm(
+            func=mdp.sustained_external_force,
+            mode="interval",
+            interval_range_s=(3.0, 5.0),
+            params=dict(
+                asset_cfg=SceneEntityCfg("robot", body_names=["torso_link"]),
+                force_range=((30.0, 30.0), (0.0, 0.0), (0.0, 0.0)),
+                duration_s=0.2,
+                start_probability=1.0,
+            ),
+        )

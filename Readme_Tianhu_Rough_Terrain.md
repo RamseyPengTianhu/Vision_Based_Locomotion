@@ -34,11 +34,12 @@ python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_e
 
 for Blind walking distllation
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000 --headless  --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_blind  --load_run=2026-01-17_06-59-48_g1_rough   --checkpoint=model_22700.pt
-
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000 --headless  --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_blind  --load_run=2026-01-19_17-14-59_g1_rough
+   --checkpoint=model_23700.pt
 
 Play
 python scripts/rsl_rl/play.py --task Unitree-G1-29dof-Rough-Distill
-python scripts/rsl_rl/play.py --task=Unitree-G1-29dof-Rough-Distill_Play   --num_envs=1 
+python scripts/rsl_rl/play.py --task=Unitree-G1-29dof-Rough-Distill_Play   --num_envs=1 --checkpoint=/home/tianhup/unitree_rl_lab/logs/rsl_rl/g1_rough/2026-01-19_18-05-42_g1_rough_distillation_blind/model_5000.pt --headless
 python scripts/rsl_rl/play.py --task=Unitree-G1-29dof-Rough-Distill_Play   --num_envs=1 --enable_cameras
 
 python scripts/rsl_rl/train_v1.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000   --headless   --experiment_name=g1_rough   --run_name=student_blind_v1   --load_run=2025-11-28_04-10-25_g1_rough   --checkpoint=model_23500.pt
