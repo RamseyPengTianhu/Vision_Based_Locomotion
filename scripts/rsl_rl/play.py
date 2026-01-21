@@ -12,6 +12,7 @@ from importlib.metadata import version
 
 from isaaclab.app import AppLauncher
 
+
 # local imports
 import cli_args  # isort: skip
 
@@ -64,9 +65,35 @@ import unitree_rl_lab.tasks  # noqa: F401
 from unitree_rl_lab.utils.parser_cfg import parse_env_cfg
 
 
+from unitree_rl_lab.tasks.locomotion import mdp
+
+
+
 def main():
     """Play with RSL-RL agent."""
     # parse configuration
+
+
+    # --- logging buffers ---
+    
+    # before loop
+    
+    # 1) logging 字段扩充
+    log = {
+        "step": [],
+        "cmd_vx_pre": [],    # NEW: step 前命令（用于对齐）
+        "cmd_vx_post": [],   # NEW: step 后命令（核对/对齐）
+        "base_vx_world": [], # NEW: 世界系前向速度
+        "base_vx_yaw": [],   # NEW: 机身 yaw 系前向速度（若可得）
+        "alpha_env": [],
+        "alpha_cmd": [],
+        "alpha_reflex": [],  # NEW: 若可得
+        "phase": [],         # NEW: Step 命令相位（若可得）
+        "actions": [],       # NEW: 动作（平滑度指标）
+    }
+
+
+
     env_cfg = parse_env_cfg(
         args_cli.task,
         device=args_cli.device,
@@ -169,11 +196,65 @@ def main():
     while simulation_app.is_running():
         start_time = time.time()
         # run everything in inference mode
+        
+        # step 前命令（对齐用）
+        cmd_pre = env.unwrapped.command_manager.get_command("base_velocity")  # [B,3]
+        try:
+            term = env.unwrapped.command_manager.get_term("base_velocity")
+            phase = term._phase.detach().clone()   # 调试/对齐用；论文请换正规接口
+        except Exception:
+            phase = None
+
+
+
+
+
         with torch.inference_mode():
             # agent stepping
             actions = policy(obs)
+
+
             # env stepping
             obs, _, _, _ = env.step(actions)
+
+
+
+        
+        timestep += 1
+        log["step"].append(timestep)
+
+        cmd_post = env.unwrapped.command_manager.get_command("base_velocity")
+
+
+        # fetch signals
+        cmd = env.unwrapped.command_manager.get_command("base_velocity")
+        
+        
+        # 世界系 base 速度
+        base_lin_vel = mdp.base_lin_vel(env.unwrapped)  # [B,3]
+        vx_world = base_lin_vel[:, 0]
+
+        # === 真正写入日志（与 log 的键一致） ===
+        log["cmd_vx_pre"].append(cmd_pre[:, 0].detach().cpu().numpy())
+        log["cmd_vx_post"].append(cmd_post[:, 0].detach().cpu().numpy())
+        log["base_vx_world"].append(vx_world.detach().cpu().numpy())
+        log["actions"].append(actions.detach().cpu().numpy())
+
+
+
+
+        if phase is not None:
+            log["phase"].append(phase.detach().cpu().numpy())
+
+
+        # neuro only
+        
+        if hasattr(policy_nn, "alpha_env") and policy_nn.alpha_env is not None:
+            log["alpha_env"].append(policy_nn.alpha_env.detach().cpu().numpy())
+            log["alpha_cmd"].append(policy_nn.alpha_cmd.detach().cpu().numpy())
+
+
+    
         if args_cli.video:
             timestep += 1
             # Exit the play loop after recording one video
@@ -184,6 +265,16 @@ def main():
         sleep_time = dt - (time.time() - start_time)
         if args_cli.real_time and sleep_time > 0:
             time.sleep(sleep_time)
+        
+        if timestep >= 2000:
+            break
+
+    import numpy as np
+    
+    np.savez_compressed(
+        os.path.join(log_dir, "mov.npz"),
+        **{k: np.stack(v) for k, v in log.items() if len(v) > 0}
+    )
 
     # close the simulator
     env.close()
@@ -194,3 +285,6 @@ if __name__ == "__main__":
     main()
     # close sim app
     simulation_app.close()
+
+
+

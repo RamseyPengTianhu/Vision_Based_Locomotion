@@ -6,7 +6,12 @@ for 5090 training
 stage 1: 
 
 conda activat neuro
-python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Neuro
+python scripts/rsl_rl/train.py --headless --task=Unitree-G1-29dof-Neuro
+
+
+
+python scripts/rsl_rl/play.py   --task=Unitree-G1-29dof-Neuro   --num_envs=1 --checkpoint=/home/tianhup/unitree_rl_lab/logs/rsl_rl/unitree_g1_29dof_neuro/2026-01-18_22-49-36_Neuro_actions/model_10000.pt --headless
+
 
 
 
