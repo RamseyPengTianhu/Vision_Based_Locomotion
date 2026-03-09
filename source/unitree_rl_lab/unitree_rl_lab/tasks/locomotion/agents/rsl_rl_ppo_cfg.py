@@ -65,18 +65,27 @@ class NeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         max_grad_norm=1.0,
     )
 @configclass
+class TeacherPpoActorCriticCfg(RslRlPpoActorCriticCfg):
+    class_name = "ActorCriticTeacher"
+    proprio_input_dim: int = 99
+    scan_input_dim: int = 187
+    history_len: int = 5
+
+@configclass
 class G1RoughPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
     max_iterations = 20000
     save_interval = 50
     experiment_name = "g1_rough"
     empirical_normalization = False
-    policy = RslRlPpoActorCriticCfg(
-        # class_name="ActorCriticTeacher",
+    policy = TeacherPpoActorCriticCfg(
         init_noise_std=1.0,
         actor_hidden_dims=[512, 256, 128],
         critic_hidden_dims=[512, 256, 128],
         activation="elu",
+        proprio_input_dim=99,
+        scan_input_dim=187,
+        history_len=5,
     )
     algorithm = RslRlPpoAlgorithmCfg(
         # class_name='PPO',

@@ -244,6 +244,7 @@ class G1RoughEnvCfg(LocomotionVelocityRoughEnvCfg):
 
         self.scene.height_scanner.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
         # self.scene.lidar_sensor.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
+        # NOTE: NoisyGroupedRayCasterCamera attaches to existing rigid body prim, not a child
         self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
 
         # Randomization
@@ -405,18 +406,24 @@ class G1RoughEnvCfg_PLAY(G1RoughEnvCfg):
             self.scene.terrain.terrain_generator.num_cols = 5
             self.scene.terrain.terrain_generator.curriculum = False
         
+        # self.commands.base_velocity.ranges.lin_vel_x = (-0.5, 1.0)
+        # self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
+        # self.commands.base_velocity.ranges.ang_vel_z = (-0.5, 0.5)
         self.commands.base_velocity.ranges.lin_vel_x = (1.0, 1.0)
-        self.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
-        self.commands.base_velocity.ranges.ang_vel_z = (-0.5, 0.5)
         # self.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.0)
-        # self.commands.base_velocity.ranges.lin_vel_y = (-0.0, 0.0)
-        # self.commands.base_velocity.ranges.ang_vel_z = (-0.0, 0.0)
+        self.commands.base_velocity.ranges.lin_vel_y = (-0.0, 0.0)
+        self.commands.base_velocity.ranges.ang_vel_z = (-0.0, 0.0)
         self.commands.base_velocity.ranges.heading = (0.0, 0.0)
         # disable randomization for play
         self.observations.policy.enable_corruption = False
         # remove random pushing
         self.events.base_external_force_torque = None
         self.events.push_robot = None
+        # disable camera domain randomization for play
+        self.events.camera_pose = None
+        self.events.camera_fov = None
+        # enable depth debug visualization for play
+        self.observations.policy.forward_depth.params["debug_vis"] = True
         # self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
         # —— 不要用 self.scene.camera.prim_path（大多不存在），用 'camera' 实体 ——
         # cam = None

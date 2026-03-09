@@ -306,3 +306,15 @@ def feet_orientation_contact(
         torch.sum(torch.square(left_projected_gravity[:, :2]), dim=-1) ** 0.5 * is_contact[:, 0]
         + torch.sum(torch.square(right_projected_gravity[:, :2]), dim=-1) ** 0.5 * is_contact[:, 1]
     )
+
+
+
+
+def link_orientation(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
+    """Penalize non-flat link orientation using L2 squared kernel."""
+    # extract the used quantities (to enable type-hinting)
+    asset: RigidObject = env.scene[asset_cfg.name]
+    link_quat = asset.data.body_quat_w[:, asset_cfg.body_ids[0], :]
+    link_projected_gravity = quat_apply_inverse(link_quat, asset.data.GRAVITY_VEC_W)
+
+    return torch.sum(torch.square(link_projected_gravity[:, :2]), dim=1)

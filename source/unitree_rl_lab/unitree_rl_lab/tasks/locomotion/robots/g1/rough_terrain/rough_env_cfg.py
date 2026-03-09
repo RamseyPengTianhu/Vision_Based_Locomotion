@@ -19,8 +19,17 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import ContactSensorCfg, RayCasterCfg, patterns, CameraCfg
+from isaaclab.sensors.ray_caster.patterns import PinholeCameraPatternCfg
 # from isaaclab.sensors import LidarSensorCfg  # 可选
 # from isaaclab.sensors.ray_caster.patterns import LivoxPatternCfg  # 可选
+
+# NoisyGroupedRayCasterCamera for D435i-aligned depth sensing
+from unitree_rl_lab.sensors.noisy_camera import NoisyGroupedRayCasterCameraCfg
+from unitree_rl_lab.utils.noise.noise_cfg import (
+    CropAndResizeCfg,
+    DepthNormalizationCfg,
+    GaussianBlurNoiseCfg,
+)
 import isaaclab.terrains as terrain_gen
 from unitree_rl_lab.assets.robots.unitree import  UNITREE_G1_29DOF_MINIMAL_CFG, UNITREE_G1_29DOF_CFG_Previous
 
@@ -159,28 +168,97 @@ class MySceneCfg(InteractiveSceneCfg):
     # )
 
 
+    # ====== USD Camera - D435i VGA 4:3 (640×480) FOV ======
     camera = CameraCfg(
-        # name="camera",                         # ★ 一定要叫 "camera"：和 SceneEntityCfg("camera") 对齐
-        prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",  # 挂在机器人 base 下（会作为其子 prim）
-        update_period=1.0/30.0,                     # 10 Hz（和 ObsTerm 的 refresh_hz=10.0 对齐）
-        width=640, height=480,                 # ★ 保证 >= 64x48，建议 160x120 或 320x240
-        data_types=["distance_to_image_plane"],                  # 你目前 ObsTerm 用的是 data_type="depth"
+        prim_path="{ENV_REGEX_NS}/Robot/base/front_depth_cam",
+        update_period=0.03,  # 50 Hz (匹配 NoisyGroupedRayCasterCamera)
+        width=640, height=480,
+        data_types=["distance_to_image_plane"],  # Z-depth
         spawn=sim_utils.PinholeCameraCfg(
-            focal_length=9.731,
+            # D435i VGA 4:3 FOV: HFOV=74°, VFOV=62° (datasheet Table 4-5)
+            # focal_length = horizontal_aperture / (2 × tan(HFOV/2))
+            # = 20.0 / (2 × tan(37°)) = 20.0 / 1.5057 ≈ 13.28
+            # vertical_aperture = 2 × focal_length × tan(VFOV/2)
+            # = 2 × 13.28 × tan(31°) = 2 × 13.28 × 0.6009 ≈ 15.96
+            focal_length=13.28,
             focus_distance=400.0,
-            horizontal_aperture=16.0,
-            # clipping_range=(0.1, 6.0),       # ★ 近远裁剪，避免过近无效；远处>6m 直接裁掉
-
+            horizontal_aperture=20.0,           # 配合 focal_length=13.28 产生 HFOV ≈ 74°
+            vertical_aperture=15.96,            # 配合 focal_length=13.28 产生 VFOV ≈ 62°
+            clipping_range=(0.1, 10.0),
         ),
         offset=CameraCfg.OffsetCfg(
-            pos=(0.05, 0.0, 0.43),            # 相机装在机身前上方
- 
-            rot=euler_xyz_to_quat( math.radians(90.0), math.radians(180.0), math.radians(50.0)),
 
-            convention="ros",
+
+            pos=(
+                0.0487988662332928,
+                0.01,
+                0.4378029937970051,
+            ),
+            rot=(
+                0.9135367613482678,
+                0.004363309284746571,
+                0.4067366430758002,
+                0.0,
+            ),
+            convention="world",
+            # pos=(0.05, 0.0, 0.43),
+            # rot=euler_xyz_to_quat(math.radians(90.0), math.radians(180.0), math.radians(50.0)), 
+            # convention="ros",
         ),
-
     )
+
+    # ====== NoisyGroupedRayCasterCamera with D435i noise pipeline ======
+    # camera = NoisyGroupedRayCasterCameraCfg(
+    #     prim_path="{ENV_REGEX_NS}/Robot/torso_link",
+    #     mesh_prim_paths=["/World/ground/", "/World/envs/env_.*/Robot/(?!.*torso_link).*"],
+    #     attach_yaw_only=False,
+    #     pattern_cfg=PinholeCameraPatternCfg(
+    #         focal_length=1.0,
+    #         horizontal_aperture=2 * math.tan(math.radians(74) / 2),  # D435i VGA 4:3 HFOV
+    #         vertical_aperture=2 * math.tan(math.radians(62) / 2),  # D435i VGA 4:3 VFOV
+    #         width=64,
+    #         height=36,
+    #     ),
+    #     debug_vis=False,
+    #     data_types=["distance_to_image_plane"],
+    #     update_period=0.02,
+    #     depth_clipping_behavior="max",
+    #     offset=NoisyGroupedRayCasterCameraCfg.OffsetCfg(  # G1 Robot head camera nominal pose
+    #         pos=(
+    #             0.0487988662332928,
+    #             0.01,
+    #             0.4378029937970051,
+    #         ),
+    #         rot=(
+    #             0.9135367613482678,
+    #             0.004363309284746571,
+    #             0.4067366430758002,
+    #             0.0,
+    #         ),
+    #         convention="world",
+    #     ),
+    #     aux_mesh_and_link_names={
+    #         "torso_link_rev_1_0": None,
+    #         "waist_yaw_link_rev_1_0": "waist_yaw_link",
+    #         "waist_roll_link_rev_1_0": "waist_roll_link",
+    #         "head_link": "head_link",
+    #         "left_rubber_hand": "left_rubber_hand",
+    #         "right_rubber_hand": "right_rubber_hand",
+    #     },
+    #     min_distance=0.1,
+    #     # noise pipeline
+    #     noise_pipeline={
+    #         "crop_and_resize": CropAndResizeCfg(crop_region=(18, 0, 16, 16)),
+    #         "gaussian_blur": GaussianBlurNoiseCfg(kernel_size=3, sigma=1),
+    #         "depth_normalization": DepthNormalizationCfg(
+    #             depth_range=(0.0, 2.5),
+    #             normalize=True,
+    #             output_range=(0.0, 1.0),
+    #         ),
+    #     },
+    #     data_histories={"distance_to_image_plane_noised": 37},
+    # )
+
 
     # 接触力
     contact_forces = ContactSensorCfg(
@@ -229,7 +307,7 @@ class ActionsCfg:
 
 @configclass
 class ObservationsCfg:
-    """Observation specifications for the MDP."""
+#     """Observation specifications for the MDP."""
 
     # ---------- Teacher 观测（privileged） ----------
     @configclass
@@ -250,6 +328,8 @@ class ObservationsCfg:
 
         def __post_init__(self):
 
+            self.history_length = 5 
+            self.flatten_history_dim = True
             self.enable_corruption = True
             self.concatenate_terms = True
 
@@ -264,52 +344,48 @@ class ObservationsCfg:
         joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
         last_action = ObsTerm(func=mdp.last_action)
 
-        # 深度 → 预训练网络 → 特征向量
-        # depth_latent = ObsTerm(
-        #     func=mdp.depth_cnn_latent,
-        #     params=dict(
-        #         sensor_cfg=SceneEntityCfg("camera"),
-        #         data_type="distance_to_camera",
-        #         convert_perspective_to_orthogonal=True,
-        #         clip_min=0.0,
-        #         clip_max=6.0,
-        #         add_gaussian_noise=True,
-        #         noise_std=0.02,
-        #         out_dim=128,     # ★ 想要多少维 latent 就写多少
-        #     ),
-        #     noise=None,
-        #     clip=None,
-        # )
 
+        # depth_image_flat 配置 — 完整 D435i sim-to-real noise pipeline (per paper)
+        # Pipeline: crop → resize → clip → edge noise → artifacts → blind spot → stereo noise → blur → normalize
         forward_depth = ObsTerm(
             func=mdp.depth_image_flat,
             params=dict(
                 sensor_cfg=SceneEntityCfg("camera"),
-                data_type="distance_to_image_plane",
+                data_type="distance_to_image_plane",  # Z-depth
                 convert_perspective_to_orthogonal=False,
-                crop_top_bottom=(0, 0),     # 与官方/你自己的相机几何对齐
-                crop_left_right=(0, 0),
-                out_hw=(48, 64),
-                clip_min=0.1,
-                clip_max=3.0,
+                # 裁剪: G1 俯视地面 — 上半部分是天空/远处(无用), 左右边缘有 stereo 噪声
+                # 640×480 → 裁后 320×240 (4:3) → resize 48×64 (4:3), 宽高比完美匹配
+                crop_top_bottom=(240, 0),       # 上半部分全裁 (50%)
+                crop_left_right=(160, 160),     # 左右各裁 25%
+                out_hw=(48, 64),            # 输出尺寸 (匹配 policy config)
+                # Clip: 匹配论文 depth_range
+                clip_min=0.1,               # D435i 最小可靠深度 (stereo baseline 限制)
+                clip_max=2.5,               # 有效运动范围
                 refresh_hz=30.0,
-                delay_s=0.20,
-                # control_dt 可不填，函数会从 env 上推断
+                delay_s=0.05,
+                # ====== Depth noise pipeline (per paper) ======
+                # Step 2: Edge noise — 深度梯度边缘 → 设为 max depth 或与邻居交换
+                # edge_noise_threshold=0.05,     # 深度梯度阈值 (meters)
+                # edge_noise_maxpool_kernel=3,   # 边缘膨胀核大小
+                # Step 3: Holes/Artifacts — 随机矩形区域设为 max depth
+                # artifact_prob=0.001,           # 每像素 artifact 概率
+                # artifact_height_mean_std=(4.0, 1.5),  # patch 高度 (mean, std)
+                # artifact_width_mean_std=(4.0, 1.5),   # patch 宽度 (mean, std)
+                # Step 4: Blind spot — 左侧列移除 (stereo matching 盲区)
+                # blind_spot_max_columns=5,      # 随机移除 1-5 列
+                # Extra: Distance-dependent stereo noise
+                # stereo_near_noise_std=0.02,    # 近处噪声 std (< stereo_far_distance)
+                # stereo_far_noise_std=0.08,     # 远处噪声 std (> stereo_far_distance)
+                # stereo_far_distance=1.5,       # 近/远分界距离 (meters)
+                # Step 5: Gaussian Blur — 最后一步, sim 和 real 两侧都做
+                gaussian_blur_kernel_size=3,
+                gaussian_blur_sigma=1.0,
+                # 可视化调试
+                debug_vis=False,
             ),
-            noise=AdditiveGaussianNoiseCfg(std=0.01),
             clip=None,
         )
 
-        
-
-        
-
-        # lidar_distances = ObsTerm(
-        #     func=mdp.height_scan,  # We can reuse height_scan function as it works with any ray caster
-        #     params={"sensor_cfg": SceneEntityCfg("lidar_sensor")},
-        #     noise=Unoise(n_min=-0.1, n_max=0.1),
-        #     clip=(-1.0, 1.0),
-        # )
 
         def __post_init__(self):
             # self.history_length = 5
@@ -320,18 +396,16 @@ class ObservationsCfg:
     policy: PolicyStudentCfg = PolicyStudentCfg()
     teacher: TeacherObsCfg = TeacherObsCfg()
 
-    # @configclass
-    # class PolicyCfg(ObsGroup):
-    #     """Observations for policy group."""
 
-    #     # observation terms (order preserved)
+
+
+    # @configclass
+    # class TeacherObsCfg(ObsGroup):
     #     base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
-    #     # base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2, noise=Unoise(n_min=-0.2, n_max=0.2))
     #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
     #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
     #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
     #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
-    #     # joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5))
     #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
     #     last_action = ObsTerm(func=mdp.last_action)
     #     height_scan = ObsTerm(
@@ -340,9 +414,101 @@ class ObservationsCfg:
     #         noise=Unoise(n_min=-0.1, n_max=0.1),
     #         clip=(-1.0, 1.0),
     #     )
-    #     # gait_phase = ObsTerm(func=mdp.gait_phase, params={"period": 0.8})
 
     #     def __post_init__(self):
+
+    #         self.enable_corruption = True
+    #         self.concatenate_terms = True
+
+    # # ---------- Student 观测（深度特征） ----------
+    # @configclass
+    # class PolicyStudentCfg(ObsGroup):
+    #     # base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
+    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
+    #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
+    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
+    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
+    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
+    #     last_action = ObsTerm(func=mdp.last_action)
+
+    #     # 深度 → 预训练网络 → 特征向量
+    #     # depth_latent = ObsTerm(
+    #     #     func=mdp.depth_cnn_latent,
+    #     #     params=dict(
+    #     #         sensor_cfg=SceneEntityCfg("camera"),
+    #     #         data_type="distance_to_camera",
+    #     #         convert_perspective_to_orthogonal=True,
+    #     #         clip_min=0.0,
+    #     #         clip_max=6.0,
+    #     #         add_gaussian_noise=True,
+    #     #         noise_std=0.02,
+    #     #         out_dim=128,     # ★ 想要多少维 latent 就写多少
+    #     #     ),
+    #     #     noise=None,
+    #     #     clip=None,
+    #     # )
+
+    #     forward_depth = ObsTerm(
+    #         func=mdp.depth_image_flat,
+    #         params=dict(
+    #             sensor_cfg=SceneEntityCfg("camera"),
+    #             data_type="distance_to_image_plane",  # Z-depth to match D435i & MuJoCo
+    #             convert_perspective_to_orthogonal=False,  # Already Z-depth, no conversion needed
+    #             crop_top_bottom=(0, 0),
+    #             crop_left_right=(0, 0),
+    #             out_hw=(48, 64),
+    #             clip_min=0.1,  # D435i minimum range
+    #             clip_max=3.0,  # Effective depth range for locomotion
+    #             refresh_hz=30.0,
+    #             delay_s=0.05,  # Reduced delay for real-time
+    #         ),
+    #         noise=AdditiveGaussianNoiseCfg(std=0.01),
+    #         clip=None,
+    #     )
+
+
+        
+
+        
+
+    #     # lidar_distances = ObsTerm(
+    #     #     func=mdp.height_scan,  # We can reuse height_scan function as it works with any ray caster
+    #     #     params={"sensor_cfg": SceneEntityCfg("lidar_sensor")},
+    #     #     noise=Unoise(n_min=-0.1, n_max=0.1),
+    #     #     clip=(-1.0, 1.0),
+    #     # )
+
+    #     def __post_init__(self):
+    #         # self.history_length = 5
+    #         self.enable_corruption = True
+    #         self.concatenate_terms = True  
+
+    # # 绑定观测组
+    # policy: PolicyStudentCfg = PolicyStudentCfg()
+    # teacher: TeacherObsCfg = TeacherObsCfg()
+
+    # @configclass
+    # class PolicyCfg(ObsGroup):
+    #     """Observations for policy group."""
+
+    #     base_lin_vel = ObsTerm(func=mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
+    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
+    #     projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
+    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
+    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
+    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
+    #     last_action = ObsTerm(func=mdp.last_action)
+        
+    #     height_scan = ObsTerm(
+    #         func=mdp.height_scan,
+    #         params={"sensor_cfg": SceneEntityCfg("height_scanner")},
+    #         noise=Unoise(n_min=-0.1, n_max=0.1),
+    #         clip=(-1.0, 1.0),
+    #     )
+
+    #     def __post_init__(self):
+    #         self.history_length = 5 
+    #         self.flatten_history_dim = True
     #         self.enable_corruption = True
     #         self.concatenate_terms = True
 
@@ -351,29 +517,22 @@ class ObservationsCfg:
 
     # @configclass
     # class CriticCfg(ObsGroup):
-    #     """Observations for critic group."""
-
-    #     base_lin_vel = ObsTerm(func=mdp.base_lin_vel)
-    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2)
-    #     projected_gravity = ObsTerm(func=mdp.projected_gravity)
-    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel)
-    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05)
-    #     last_action = ObsTerm(func=mdp.last_action)
-    #     height_scan = ObsTerm(
+    #     """Privileged critic observations — no noise, includes ground-truth base_lin_vel."""
+    #     base_lin_vel = ObsTerm(func=mdp.base_lin_vel)                # ground truth (3)
+    #     base_ang_vel = ObsTerm(func=mdp.base_ang_vel)                # no noise (3)
+    #     projected_gravity = ObsTerm(func=mdp.projected_gravity)      # no noise (3)
+    #     velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})  # (3)
+    #     joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel)              # no noise (29)
+    #     joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel)              # no noise (29)
+    #     last_action = ObsTerm(func=mdp.last_action)                  # (29)
+    #     height_scan = ObsTerm(                                        # (187) — must be last!
     #         func=mdp.height_scan,
     #         params={"sensor_cfg": SceneEntityCfg("height_scanner")},
-    #         noise=Unoise(n_min=-0.1, n_max=0.1),
-    #         clip=(-1.0, 1.0),
+    #         clip=(-1.0, 1.0),                                        # no noise for critic
     #     )
-    #     # gait_phase = ObsTerm(func=mdp.gait_phase, params={"period": 0.8})
-    #     # height_scanner = ObsTerm(func=mdp.height_scan,
-    #     #     params={"sensor_cfg": SceneEntityCfg("height_scanner")},
-    #     #     clip=(-1.0, 5.0),
-    #     # )
 
     #     def __post_init__(self):
-    #         self.enable_corruption = True
+    #         self.enable_corruption = False  # no noise for privileged critic
     #         self.concatenate_terms = True
 
     # # privileged observations
@@ -448,153 +607,58 @@ class EventCfg:
         params={"velocity_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}},
     )
 
-    # ----Phase 2 training----
+    # ----Phase 2 training: Camera Domain Randomization----
     
+    # 相机位姿随机化 — 模拟安装误差和松动
+    # baseline pos=(0.049, 0.01, 0.438), 俯视约40°
     # camera_pose = EventTerm(
     #     func=mdp.randomize_camera_pose_full,
     #     mode="reset",
     #     params=dict(
     #         camera_cfg=SceneEntityCfg("camera"),
-    #         pos_ranges=dict(x=(-0.01, 0.08), y=(-0.03, 0.03), z=(-0.1, 0.05)),
-    #         rot_ranges_deg=dict(roll=(-3, 3), pitch=(-3, 3), yaw=(-15, 15)),
+    #         # 位置偏移 (meters) — 模拟安装精度 ±1-3cm
+    #         pos_ranges=dict(
+    #             x=(-0.01, 0.03),    # 前后 ±1-3cm
+    #             y=(-0.02, 0.02),    # 左右 ±2cm
+    #             z=(-0.03, 0.02),    # 上下 ±2-3cm
+    #         ),
+    #         # 旋转偏移 (degrees)
+    #         # pitch 最重要 — G1 脖子关节不固定，低头/抬头会改变俯仰
+    #         # roll/yaw 变化很小 — 只有安装误差
+    #         rot_ranges_deg=dict(
+    #             roll=(-1, 1),       # 安装误差
+    #             pitch=(-5, 5),    # G1 脖子关节导致的俯仰变化
+    #             yaw=(-1, 1),        # 安装误差
+    #         ),
     #     ),
     # )
 
-
-
-    # depth_noise = EventTerm(
-    #     func=mdp.randomize_depth_noise_params,
-    #     mode="reset",
-    #     params=dict(
-    #         sensor_cfg=SceneEntityCfg("camera"),
-    #         near_noise_std=(0.02, 0.05),
-    #         far_noise_std=(0.06, 0.12),
-    #         dropout_prob_range=(0.01, 0.04),
-    #         blackout_block_prob=(0.05, 0.15),
-    #         artifacts_prob=0.20,
-    #         contour_prob=0.30,
-    #         sky_prob=0.20,
-    #         stereo_prob=0.10,
-    #         spike_prob=0.01,
-    #         attr_name="depth_noise_active",
-    #     ),
-    # )
-    # 在 interval 模式下周期性推
-
-    # sustained_push = EventTerm(
-
-    #     func=mdp.sustained_external_force,
-
-    #     mode="interval",
-
-    #     interval_range_s=(10.0, 15.0),
-
-    #     params={
-
-    #         "asset_cfg": SceneEntityCfg("robot", body_names=["torso_link"]),
-
-    #         "force_range": [(-40.0, 40.0), (-40.0, 40.0), (-10.0, 10.0)],
-
-    #         "duration_s": 0.5,
-
-    #         "start_probability": 0.1,
-
-    #         # ✅ 绝对不要写 env_ids！
-
-    #     }
-
-    # )
-
-    # pull_legs = EventTerm(
-
-    #     func=mdp.apply_external_force_torque,
-
-    #     mode="interval",
-
-    #     interval_range_s=(12.0, 20.0),
-
-    #     params={
-
-    #         "asset_cfg": SceneEntityCfg("robot", body_names=[".*_hip_", ".*_torso_", ".*_shoulder_"]),  # 匹配所有腿部件
-
-    #         "force_range": {"x": (-20.0, 20.0), "y": (-20.0, 20.0), "z": (-10.0, 10.0)},
-
-    #         "torque_range": {"x": (-5.0, 5.0), "y": (-5.0, 5.0), "z": (-5.0, 5.0)},
-
-    #     },
-
-    # )
-
-    # ========= 新增：reset 时随机相机位姿（基于你指定的绝对范围） =========
-    # camera_pose = EventTerm(
-    #     func=mdp.randomize_camera_pose_simple,
-    #     mode="reset",
-    #     params=dict(
-    #         sensor_cfg=SceneEntityCfg("camera"),
-    #         pos_range={"x": (0.02, 0.15), "y": (0.0, 0.0), "z": (0.30, 0.43)},
-    #         pitch_range_deg=(35.0, 60.0),
-    #         pitch_sign=-1.0,
-    #     ),
-    # )
-
+    # 相机 FOV 随机化 — 模拟 D435i 制造公差 (±10%)
+    # baseline: focal_length=13.28, horiz_aperture=20.0 → HFOV=74°, VFOV=62°
+    # focal_length ±10% → (11.95, 14.61), HFOV 约 68°~80°
     # camera_fov = EventTerm(
     #     func=mdp.randomize_camera_intrinsics_usd,
-    #     mode="usd",      # ⚠ 必须是 usd
+    #     mode="usd",      # ⚠ 必须是 usd — 在 sim 启动前应用
     #     params=dict(
     #         prim_path_regex="{ENV_REGEX_NS}/Robot/base/front_depth_cam",
-    #         focal_len_range=(7.6, 9.3),
-    #         horiz_aperture_range=(15.0, 17.0),
+    #         # D435i VGA 4:3: focal_length=13.28 ±10%
+    #         focal_len_range=(11.95, 14.61),
+    #         # horizontal_aperture=20.0, 传感器尺寸公差很小
+    #         horiz_aperture_range=(19.5, 20.5),
+    #         # clipping_range baseline = (0.1, 10.0)
     #         clip_near_range=(0.08, 0.12),
-    #         clip_far_range=(5.5, 6.5),
+    #         clip_far_range=(8.0, 12.0),
     #     ),
     # )
+
+    # 深度图延迟随机化 — D435i USB 传输和处理延迟
     # depth_latency = EventTerm(
     #     func=mdp.randomize_depth_latency,
     #     mode="reset",
     #     params=dict(
     #         sensor_cfg=SceneEntityCfg("camera"),
-    #         latency_range=(0.18, 0.26),   # 你可以根据 D435i 测出来的延迟上下浮动
-    #         attr_name="depth_latency_s",
+    #         latency_range=(0.03, 0.08),  # 30-80ms realistic D435i latency
     #     ),
-    # )
-
-    # depth_noise = EventTerm(
-    #     func=mdp.randomize_depth_noise_params,
-    #     mode="reset",
-    #     params=dict(
-    #         sensor_cfg=SceneEntityCfg("camera"),
-    #         speckle_std_range=(0.01, 0.10),
-    #         dropout_prob_range=(0.01, 0.08),
-    #         blackout_block_prob=0.02,
-    #         near_noise_std=(0.01, 0.03),
-    #         far_noise_std=(0.05, 0.10),
-    #         far_distance=2.0,
-    #         attr_name="depth_noise_data",
-    #     ),
-    # )
-
-    # random_lighting = EventTerm(
-    #     func=mdp.randomize_lighting_params,
-    #     mode="reset",
-    #     is_global_time=False,
-    #     params={
-    #         "prim_path_regex": "/World/Light.*",
-    #         "intensity_range": (200.0, 600.0),
-    #         "color_range": ((0.6, 1.0), (0.6, 1.0), (0.6, 1.0)),
-    #         "elevation_range_deg": (15.0, 55.0),
-    #         "azimuth_range_deg": (-90.0, 90.0),
-    #     },
-    # )
-
-    # random_material = EventTerm(
-    #     func=mdp.randomize_material_params,
-    #     mode="reset",
-    #     params={
-    #         "prim_path_regex": "/World/ground/Looks/*",
-    #         "roughness_range": (0.10, 0.85),
-    #         "metallic_range": (0.00, 0.40),
-    #         "albedo_scale_range": (0.7, 1.4),
-    #     },
     # )
 
     # camera_jitter = EventTerm(
@@ -708,7 +772,8 @@ class RewardsCfg:
             # "max_terrain_adjust": 0.3,  # 可调范围 ±0.3m
         }
     )
-
+    
+    
     # ----Phase 2 training----
     feet_stumble = RewTerm(
         func=mdp.feet_stumble,
@@ -747,11 +812,11 @@ class RewardsCfg:
     stand_still = RewTerm(func=mdp.stand_still_v2, weight=-0.3, params={"command_name": "base_velocity", "offset": 4.0})
 
 
-    # feet_too_near = RewTerm(
-    #     func=mdp.feet_too_near_humanoid,
-    #     weight=-2.0,
-    #     params={"asset_cfg": SceneEntityCfg("robot", body_names=[".*ankle_roll.*"]), "threshold": 0.2},
-    # )
+    feet_too_near = RewTerm(
+        func=mdp.feet_too_near_humanoid,
+        weight=-2.0,
+        params={"asset_cfg": SceneEntityCfg("robot", body_names=[".*ankle_roll.*"]), "threshold": 0.2},
+    )
 
 
 @configclass
@@ -836,6 +901,7 @@ class LocomotionVelocityRoughEnvCfg(ManagerBasedRLEnvCfg):
 
         self.scene.height_scanner.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
         # self.scene.lidar_sensor.prim_path = "{ENV_REGEX_NS}/Robot/torso_link"
+        # NOTE: NoisyGroupedRayCasterCamera attaches to existing rigid body prim, not a child
         self.scene.camera.prim_path = "{ENV_REGEX_NS}/Robot/torso_link/front_cam"
 
         # Randomization

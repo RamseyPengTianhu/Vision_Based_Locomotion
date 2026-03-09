@@ -17,7 +17,11 @@ python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Rough
 Phase 2
 Use ROBOT_CFG + Phase2 Reward
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-11-29_21-12-18   --checkpoint=model_19999.pt   --resume
-python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-12-29_21-58-09   --checkpoint=model_19999.pt   --resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-02-18_03-04-54   --checkpoint=model_5500.pt   --resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-02-18_12-09-45_g1_rough   --checkpoint=model_7000.pt   --resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-02-18_13-25-25_g1_rough   --checkpoint=model_15700.pt   --resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-02-17_01-42-02_g1_rough   --checkpoint=model_20000.pt   --resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-02-17_10-12-53_g1_rough   --checkpoint=model_21000.pt   --resume
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2026-01-16_16-46-17   --checkpoint=model_6200.pt   --resume
 python scripts/rsl_rl/play.py   --task=Unitree-G1-29dof-Rough   --headless   --experiment_name=unitree_g1_29dof_rough   --run_name=g1_rough   --load_run=2025-11-27_20-12-56   --checkpoint=model_9999.pt
 
@@ -32,8 +36,39 @@ for vision based distllation(Depth camera)
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=50   --headless   --enable_cameras   --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_vision  --load_run=2026-01-17_06-59-48_g1_rough   --checkpoint=model_22700.pt
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=50   --headless   --enable_cameras   --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_vision  --load_run=2026-01-19_17-14-59_g1_rough   --checkpoint=model_23700.pt
 
+for Neuro-inspired Staged MVP vision based distillation (Depth camera)
+
+注意：整个训练流程统一由 `rsl_rl_distill_cfg.py` 中的 `mvp_stage` 控制 (0~4)。不再使用 `phase` 参数。每次跑下一个阶段时，记得修改 config 中的 `mvp_stage`。
+
+Stage 0: 纯视觉表征预训练 (cfg: mvp_stage=0)
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=25 --headless  --enable_cameras  --experiment_name=schemeB_stage0   --run_name=vision_pretrain  --load_run=2026-02-18_18-06-13_g1_rough   --checkpoint=model_23750.pt
+
+Stage 1: 纯BC 动作克隆 (cfg: mvp_stage=1)  ← 从 Stage 0 的 checkpoint resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=25 --headless  --enable_cameras  --experiment_name=schemeB_stage1   --run_name=bc_clone  --load_run=2026-03-09_02-34-59_vision_pretrain   --checkpoint=model_9000.pt
+
+==================================================
+⚠️ [Diagnostic] Stage 1 临时旁路诊断模式 (只取 m_t 绕过内部状态机)
+==================================================
+如果你发现上面的正规 Stage 1 无法收敛，跑这个对照组。
+目前代码中已经硬编码了 `self.use_stage1_simple = True`。
+并且**视觉网络已解冻**，直接从 Teacher 权重开始端到端蒸馏，不使用 Stage 0 预训练权重。
+在终端直接运行即可：
+python scripts/rsl_rl/train.py --task=Unitree-G1-29dof-Rough-Distill --num_envs=25 --headless --enable_cameras --experiment_name=schemeB_diagnostic --run_name=stage1_bypass_f_auto_end2end --load_run=2026-02-18_18-06-13_g1_rough --checkpoint=model_23750.pt
+==================================================
+
+Stage 2: +空间正交解耦与时间演化 (cfg: mvp_stage=2)  ← 从 Stage 1 的 checkpoint resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=25 --headless  --enable_cameras  --experiment_name=schemeB_stage2   --run_name=orth_tau  --load_run=<STAGE1_RUN_DIR>   --checkpoint=model_XXXX.pt
+
+Stage 3: +安全门控 (cfg: mvp_stage=3)  ← 从 Stage 2 的 checkpoint resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=25 --headless  --enable_cameras  --experiment_name=schemeB_stage3   --run_name=safety_gate  --load_run=<STAGE2_RUN_DIR>   --checkpoint=model_XXXX.pt
+
+Stage 4: +双分支盲区承诺门控 (cfg: mvp_stage=4)  ← 从 Stage 3 的 checkpoint resume
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=25 --headless  --enable_cameras  --experiment_name=schemeB_stage4   --run_name=commit_gate  --load_run=<STAGE3_RUN_DIR>   --checkpoint=model_XXXX.pt
+
 for Blind walking distllation
 python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000 --headless  --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_blind  --load_run=2026-01-17_06-59-48_g1_rough   --checkpoint=model_22700.pt
+python scripts/rsl_rl/train.py   --task=Unitree-G1-29dof-Rough-Distill   --num_envs=1000 --headless  --experiment_name=g1_rough_distillation   --run_name=g1_rough_distillation_blind  --load_run=2026-02-18_18-06-13_g1_rough   --checkpoint=model_23750.pt
+
 
 
 Play
@@ -45,6 +80,7 @@ python scripts/rsl_rl/train_v1.py   --task=Unitree-G1-29dof-Rough-Distill   --nu
 
 /home/tianhup/unitree_rl_lab/logs/rsl_rl/g1_rough/2025-11-30_10-55-06/model_15000.pt
 
+tensorboard --logdir logs/rsl_rl/g1_rough` --port 6009
 
 # Unitree RL Lab — G1 Sim2Real 部署指南
 
