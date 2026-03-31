@@ -85,6 +85,30 @@ Currently supports Unitree **Go2**, **H1** and **G1-29dof** robots.
     python scripts/rsl_rl/play.py --task Unitree-G1-29dof-Velocity
     ```
 
+## Nature 2024 (Neuro) RL Validation Pipeline
+
+This repository includes a native Reinforcement Learning (RL) validation pipeline of the [Nature 2024 "Learning agility in motor play"](https://www.nature.com/articles/s41586-024-07361-5) framework. Rather than relying on distillation, this pipeline uses pure PPO training to validate structural theories (orthogonal decomposition and decision gating).
+
+### Core Components
+- **`ActorCriticNeuro`**: The Privileged/Teacher policy that uses the orthogonal decoupled structural constraints ($L_{orth}$, $L_{tau}$, Gate Entropy).
+- **`StudentTeacherNeuro`**: The Vision-based Student policy that processes depth arrays, incorporates gating via $z_{acc}$, and takes an asymmetric critic.
+- Both policies auto-load and freeze the base blind `actor_safe` policy when instantiated with the `safe_ckpt_path` hyperparameter.
+- **`PPONeuro`**: A heavily augmented PPO algorithm that natively handles backward propagation of structural penalties alongside standard value, surrogate, and entropy losses.
+
+### Running Neuro Scripts
+
+To train the Pure RL Teacher baseline (privileged info):
+```bash
+python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Neuro-Teacher
+```
+
+To train the Visual RL Student (depth processing):
+```bash
+python scripts/rsl_rl/train.py --headless --task Unitree-G1-29dof-Neuro-Student
+```
+
+*Note: Edit the `safe_ckpt_path` in `rsl_rl_ppo_cfg.py` to point to a trained base blind walking baseline!*
+
 ## Deploy
 
 After the model training is completed, we need to perform sim2sim on the trained strategy in Mujoco to test the performance of the model.

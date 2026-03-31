@@ -41,3 +41,25 @@ gym.register(
         ),
     },
 )
+
+gym.register(
+    id="Unitree-G1-29dof-Neuro-Teacher",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.rough_env_neuro_cfg:LocomotionVelocityRoughEnvNeuroCfg",
+        "play_env_cfg_entry_point": f"{__name__}.rough_env_neuro_cfg:LocomotionVelocityRoughEnvNeuroCfg_PLAY",
+        "rsl_rl_cfg_entry_point": "unitree_rl_lab.tasks.locomotion.agents.rsl_rl_ppo_cfg:NeuroPPORunnerCfg",
+    },
+)
+
+gym.register(
+    id="Unitree-G1-29dof-Neuro-Student",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.rough_env_neuro_cfg:LocomotionVelocityRoughEnvNeuroCfg",
+        "play_env_cfg_entry_point": f"{__name__}.rough_env_neuro_cfg:LocomotionVelocityRoughEnvNeuroCfg_PLAY",
+        "rsl_rl_cfg_entry_point": "unitree_rl_lab.tasks.locomotion.agents.rsl_rl_ppo_cfg:StudentNeuroPPORunnerCfg",
+    },
+)

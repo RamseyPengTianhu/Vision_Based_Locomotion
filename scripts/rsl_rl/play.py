@@ -155,8 +155,8 @@ def main():
 
     # export policy to onnx/jit
     export_model_dir = os.path.join(os.path.dirname(resume_path), "exported")
-    export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
-    export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
+    # export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
+    # export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
 
     dt = env.unwrapped.step_dt
 
@@ -164,6 +164,11 @@ def main():
     obs = env.get_observations()
     if version("rsl-rl-lib").startswith("2.3."):
         obs, _ = env.get_observations()
+
+    # Initialize persistent neuro state (for Stage 3 persistent z_acc)
+    # if hasattr(policy_nn, 'init_neuro_states'):
+    #     policy_nn.init_neuro_states(env.unwrapped.num_envs, env.unwrapped.device)
+
     timestep = 0
     # simulate environment
     while simulation_app.is_running():
@@ -173,7 +178,13 @@ def main():
             # agent stepping
             actions = policy(obs)
             # env stepping
-            obs, _, _, _ = env.step(actions)
+            obs, _, dones, infos = env.step(actions)
+
+            # Reset persistent neuro state for done environments
+            # if hasattr(policy_nn, 'reset_neuro_states') and dones.any():
+            #     done_ids = dones.nonzero(as_tuple=False).squeeze(-1)
+            #     policy_nn.reset_neuro_states(done_ids)
+
         if args_cli.video:
             timestep += 1
             # Exit the play loop after recording one video
