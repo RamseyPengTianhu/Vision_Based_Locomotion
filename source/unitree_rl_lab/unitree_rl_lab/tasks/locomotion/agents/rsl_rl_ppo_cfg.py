@@ -6,6 +6,10 @@
 from isaaclab.utils import configclass
 from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlPpoActorCriticCfg, RslRlPpoAlgorithmCfg
 
+# Inject custom rsl_rl classes (ActorCriticTeacher, ActorCriticNeuro, PPONeuro, etc.)
+# into rsl_rl namespace so on_policy_runner's eval() can resolve them.
+import unitree_rl_lab.rsl_rl_ext  # noqa: F401
+
 
 @configclass
 class BasePPORunnerCfg(RslRlOnPolicyRunnerCfg):
@@ -41,7 +45,6 @@ from isaaclab_rl.rsl_rl import RslRlPPONeuroAlgorithmCfg
 @configclass
 class NeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
     class_name = "ActorCriticNeuro"
-    # class_name = "ActorCriticTeacher"
     scan_input_dim: int = 187
     history_len: int = 5
     safe_ckpt_path: str = ""
@@ -66,7 +69,7 @@ class StudentNeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
 # Stage 2: add L_orth + L_tau + L_gate_ent (resume from Stage 1)
 # Stage 3: persistent z_acc — cross-step evidence accumulation (resume from Stage 2)
 # Stage 4: z_acc collapse — evidence decay after commitment (resume from Stage 3)
-NEURO_STAGE = 1
+NEURO_STAGE = 2
 _STAGE_CFG = {
     0: dict(orth_coef=0.0,  cov_coef=0.0,  orth_warmup_iters=0,  learning_rate=1e-3,
             tau_coef=0.0, gate_entropy_coef=0.0, force_alpha=0.0, persistent_z_acc=False,
@@ -110,12 +113,12 @@ class NeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         safe_ckpt_path="/home/tianhup/unitree_rl_lab/logs/rsl_rl/g1_rough/2026-03-12_01-05-02_blind_walking/model_5500.pt",
     )
     algorithm = RslRlPPONeuroAlgorithmCfg(
-        # class_name="PPONeuro",
-        class_name="PPO",
+        class_name="PPONeuro",
+        # class_name="PPO",
         value_loss_coef=1.0,
         use_clipped_value_loss=True,
         clip_param=0.2,
-        entropy_coef=0.01,
+        entropy_coef=0.008,
         num_learning_epochs=5,
         num_mini_batches=4,
         learning_rate=_sc["learning_rate"],
