@@ -69,7 +69,7 @@ class StudentNeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
 # Stage 2: add L_orth + L_tau + L_gate_ent (resume from Stage 1)
 # Stage 3: persistent z_acc — cross-step evidence accumulation (resume from Stage 2)
 # Stage 4: z_acc collapse — evidence decay after commitment (resume from Stage 3)
-NEURO_STAGE = 2
+NEURO_STAGE = 3
 _STAGE_CFG = {
     0: dict(orth_coef=0.0,  cov_coef=0.0,  orth_warmup_iters=0,  learning_rate=1e-3,
             tau_coef=0.0, gate_entropy_coef=0.0, force_alpha=0.0, persistent_z_acc=False,

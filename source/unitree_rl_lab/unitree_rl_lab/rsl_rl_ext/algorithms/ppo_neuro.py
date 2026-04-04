@@ -43,8 +43,8 @@ class PPONeuro(PPO):
         self._update_count = 0
 
         # Persistent z_acc state management
-        # self._persistent_z_acc = getattr(policy, 'persistent_z_acc', False)
-        # self._z_acc_state = None  # [num_envs, z_acc_dim], lazy init
+        self._persistent_z_acc = getattr(policy, 'persistent_z_acc', False)
+        self._z_acc_state = None  # [num_envs, z_acc_dim], lazy init
 
     # ------------------------------------------------------------------
     # Storage: pass z_acc_dim when persistent
@@ -60,14 +60,12 @@ class PPONeuro(PPO):
             rnd_state_shape = None
 
         z_acc_dim = None
-        # if self._persistent_z_acc:
-        #     z_acc_dim = self.policy.z_acc_dim
-        #     self._z_acc_state = torch.zeros(
-        #         num_envs, z_acc_dim, device=self.device)
-        #     self._alpha_state = torch.zeros(
-        #         num_envs, 1, device=self.device)
-        #     # Sync to policy for collapse
-        #     self.policy._alpha_persistent = self._alpha_state
+        if self._persistent_z_acc:
+            z_acc_dim = self.policy.z_acc_dim
+            self._z_acc_state = torch.zeros(
+                num_envs, z_acc_dim, device=self.device)
+            self._z_acc_buffer = torch.zeros(
+                num_transitions_per_env, num_envs, z_acc_dim, device=self.device)
 
         self.storage = RolloutStorage(
             training_type,
@@ -87,10 +85,11 @@ class PPONeuro(PPO):
         if self.policy.is_recurrent:
             self.transition.hidden_states = self.policy.get_hidden_states()
 
-        # Determine z_acc_init for this step
-        # z_acc_prev = None
-        # if self._persistent_z_acc and self._z_acc_state is not None:
-        #     z_acc_prev = self._z_acc_state.clone()
+        # Pass persistent z_acc to policy before act
+        if self._persistent_z_acc and self._z_acc_state is not None:
+            self.policy._z_acc_persistent = self._z_acc_state.clone()
+            self._z_acc_buffer[self.storage.step].copy_(self._z_acc_state)
+        self.policy._in_rollout = True  # enable persistent z_acc for rollout
 
         self.transition.actions = self.policy.act(
             obs, critic_obs=critic_obs).detach()
@@ -100,12 +99,9 @@ class PPONeuro(PPO):
         self.transition.action_mean = self.policy.action_mean.detach()
         self.transition.action_sigma = self.policy.action_std.detach()
 
-        # # Save z_acc and alpha output for next step
-        # if self._persistent_z_acc and hasattr(self.policy, 'last_z_acc'):
-        #     self._z_acc_state = self.policy.last_z_acc.detach()
-        # if self._persistent_z_acc and hasattr(self.policy, 'last_alpha'):
-        #     self._alpha_state = self.policy.last_alpha.detach()
-        #     self.policy._alpha_persistent = self._alpha_state
+        # Save z_acc output for next step
+        if self._persistent_z_acc and hasattr(self.policy, 'last_z_acc'):
+            self._z_acc_state = self.policy.last_z_acc.detach()
 
         self.transition.observations = obs
         self.transition.privileged_observations = critic_obs
@@ -116,14 +112,14 @@ class PPONeuro(PPO):
     # ------------------------------------------------------------------
     def process_env_step(self, rewards, dones, infos):
         super().process_env_step(rewards, dones, infos)
-        # if self._persistent_z_acc and self._z_acc_state is not None:
-        #     done_ids = dones.nonzero(as_tuple=False).squeeze(-1)
-        #     if len(done_ids) > 0:
-        #         self._z_acc_state[done_ids] = 0.0
-        #         self._alpha_state[done_ids] = 0.0
-        #         self.policy._alpha_persistent = self._alpha_state
+        if self._persistent_z_acc and self._z_acc_state is not None:
+            done_ids = dones.nonzero(as_tuple=False).squeeze(-1)
+            if len(done_ids) > 0:
+                self._z_acc_state[done_ids] = 0.0
 
     def update(self):  # noqa: C901
+        # Disable persistent z_acc for update mini-batches (different batch size)
+        self.policy._in_rollout = False
         mean_value_loss = 0.0
         mean_surrogate_loss = 0.0
         mean_entropy = 0.0

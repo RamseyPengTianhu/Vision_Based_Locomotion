@@ -51,6 +51,8 @@ class ActorCriticNeuro(nn.Module):
         self.d_mov = d_mov
         self.z_acc_dim = z_acc_dim
         self.s_dim = s_dim
+        self.persistent_z_acc = kwargs.get('persistent_z_acc', False)
+        self._in_rollout = False  # flag set by PPONeuro to distinguish rollout vs update
 
         self.dt = dt
         self.tau_target = tau_target
@@ -91,8 +93,12 @@ class ActorCriticNeuro(nn.Module):
         #    Input: [proprio history flat, current scan latent]
         #    Minimal-invasive reuse of current design
         # ---------------------------------------------------------------------
-        # Fusion input: per-frame [proprio_t, z_t] — NOT full history
-        self.base_dim = self.proprio_dim + height_latent_dim
+        # Command routing: velocity_commands do NOT enter null path
+        self.cmd_dim = 3
+        self.cmd_slice = slice(9, 12)  # velocity_commands indices in proprio
+
+        # Fusion input: per-frame [proprio_no_cmd_t, z_t]
+        self.base_dim = (self.proprio_dim - self.cmd_dim) + height_latent_dim  # 96 + 128 = 224
         self.fusion_mlp = nn.Sequential(
             nn.Linear(self.base_dim, fusion_dim), self.activation,
             nn.Linear(fusion_dim, fusion_dim), self.activation,
@@ -101,8 +107,8 @@ class ActorCriticNeuro(nn.Module):
         # ---------------------------------------------------------------------
         # 3) 2024-style split heads
         # ---------------------------------------------------------------------
-        self.proj_null = nn.Linear(fusion_dim, d_null, bias=False)  # preparation latent
-        self.proj_mov = nn.Linear(fusion_dim, d_mov, bias=False)    # instantaneous movement intent
+        self.proj_null = nn.Linear(fusion_dim, d_null, bias=False)  # preparation latent (no cmd)
+        self.proj_mov = nn.Linear(fusion_dim + self.cmd_dim, d_mov, bias=False)  # movement intent (with cmd)
 
 
         # ---------------------------------------------------------------------
@@ -283,6 +289,7 @@ class ActorCriticNeuro(nn.Module):
         zero_null: bool = False,
         zero_potent: bool = False,
         force_alpha: Optional[float] = None,
+        z_acc_init: Optional[torch.Tensor] = None,
     ):
         B = actor_obs.shape[0]
         proprio_hist, scan_hist, proprio_hist_flat = self._process_actor_obs(actor_obs)
@@ -295,7 +302,11 @@ class ActorCriticNeuro(nn.Module):
 
         beta = torch.sigmoid(self.w_beta)
 
-        z_acc = torch.zeros(B, self.z_acc_dim, device=device, dtype=dtype)
+        # Use persistent z_acc if provided, otherwise start from zero
+        if z_acc_init is not None:
+            z_acc = z_acc_init.clone()  # clone to detach from inference mode
+        else:
+            z_acc = torch.zeros(B, self.z_acc_dim, device=device, dtype=dtype)
         m_commit = torch.zeros(B, self.d_mov, device=device, dtype=dtype)
 
         last_z = None
@@ -307,15 +318,20 @@ class ActorCriticNeuro(nn.Module):
 
         H = proprio_hist.shape[1]
         for t in range(H):
-            scan_t = scan_hist[:, t, :]                          # [B, S]
-            z_t = self.height_encoder(scan_t)                    # [B, Z]
+            proprio_t = proprio_hist[:, t, :]                        # [B, P=99]
+            cmd_t = proprio_t[:, self.cmd_slice]                     # [B, 3]
+            proprio_no_cmd = torch.cat([
+                proprio_t[:, :9], proprio_t[:, 12:]
+            ], dim=-1)                                               # [B, 96]
 
-            # per-frame fusion: [proprio_t, z_t] — matches March 23 checkpoint
-            x_base = torch.cat([proprio_hist[:, t, :], z_t], dim=-1)  # [B, P + Z = 227]
-            h_t = self.fusion_mlp(x_base)                        # [B, fusion_dim]
+            scan_t = scan_hist[:, t, :]                              # [B, S]
+            z_t = self.height_encoder(scan_t)                        # [B, Z]
 
-            n_t = self.proj_null(h_t)                            # preparation latent
-            m_raw = self.proj_mov(h_t)                           # raw movement intent
+            x_base = torch.cat([proprio_no_cmd, z_t], dim=-1)        # [B, 96+128=224]
+            h_t = self.fusion_mlp(x_base)                            # [B, fusion_dim]
+
+            n_t = self.proj_null(h_t)                                # preparation (no cmd)
+            m_raw = self.proj_mov(torch.cat([h_t, cmd_t], dim=-1))   # movement (with cmd)
 
             if zero_null:
                 n_t = torch.zeros_like(n_t)
@@ -375,7 +391,11 @@ class ActorCriticNeuro(nn.Module):
     #   final output is mu_exec
     # -------------------------------------------------------------------------
     def act(self, actor_obs, critic_obs=None, **kwargs):
-        out = self._forward_core(actor_obs, force_alpha=self.force_alpha)
+        # Only use persistent z_acc during rollout, NOT during update mini-batches
+        z_acc_init = None
+        if self.persistent_z_acc and self._in_rollout:
+            z_acc_init = getattr(self, '_z_acc_persistent', None)
+        out = self._forward_core(actor_obs, force_alpha=self.force_alpha, z_acc_init=z_acc_init)
 
         self.last_z = out["last_z"]
         self.last_h_t = out["last_h_t"]
@@ -445,10 +465,12 @@ class ActorCriticNeuro(nn.Module):
     # Structural losses
     # -------------------------------------------------------------------------
     def compute_l_orth(self) -> torch.Tensor:
-        # keep as weak structural prior for 2024-style split
-        W_null = self.proj_null.weight                    # [d_null, fusion_dim]
-        W_mov = self.proj_mov.weight.detach()             # [d_mov, fusion_dim]
-        cross = W_null @ W_mov.t()                        # [d_null, d_mov]
+        # Orthogonality constraint on the SHARED fusion_dim subspace only.
+        # proj_mov has extra cmd_dim columns — exclude them.
+        W_null = self.proj_null.weight                            # [d_null, fusion_dim]
+        fusion_dim = W_null.shape[1]
+        W_mov = self.proj_mov.weight[:, :fusion_dim].detach()     # [d_mov, fusion_dim] (exclude cmd cols)
+        cross = W_null @ W_mov.t()                                # [d_null, d_mov]
         return cross.pow(2).mean()
 
     def compute_l_tau(self) -> torch.Tensor:
