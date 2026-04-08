@@ -188,7 +188,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     if agent_cfg.resume or agent_cfg.algorithm.class_name == "Distillation":
         print(f"[INFO]: Loading model checkpoint from: {resume_path}")
         # load previously trained model
-        runner.load(resume_path)
+        try:
+            runner.load(resume_path)
+        except (ValueError, RuntimeError) as e:
+            if "optimizer" in str(e).lower() or "parameter group" in str(e).lower():
+                print(f"[WARN] Optimizer state mismatch (cross-stage resume), reloading weights only: {e}")
+                runner.load(resume_path, load_optimizer=False)
+            else:
+                raise
 
     # dump the configuration into log-directory
     dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)

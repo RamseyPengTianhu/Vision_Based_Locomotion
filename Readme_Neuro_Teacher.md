@@ -234,12 +234,92 @@ bash scripts/rsl_rl/sweep_ntc_difficulty.sh
 
 ---
 
+## 6.5 鲁棒性评估 (eval_neuro_compare.py)
+
+多模型 × 多噪声等级对比评估。自动扫描噪声强度梯度，输出退化曲线和跌倒统计。
+
+> **注意**：obs 布局为 by-term（`flatten_history_dim=True`），scan 区域从 index 495 开始。
+
+### 完整评估（含噪声梯度）
+
+```bash
+# Stage 3/4/5 vs Baseline，200 envs × 1000 steps
+python scripts/rsl_rl/eval_neuro_compare.py --headless --device cuda:1 \
+  --neuro_ckpts "Stage3:<STAGE3_CKPT>,Stage4:<STAGE4_CKPT>,Stage5:<STAGE5_CKPT>" \
+  --teacher_ckpt <BASELINE_CKPT> \
+  --num_envs 200 --eval_steps 1000 --fixed_vx 1.0
+```
+
+### 快速单模型评估
+
+```bash
+python scripts/rsl_rl/eval_neuro_compare.py --headless --device cuda:1 \
+  --neuro_ckpts "Stage3:<STAGE3_CKPT>" \
+  --teacher_ckpt <BASELINE_CKPT> \
+  --num_envs 50 --eval_steps 500 --fixed_vx 1.0
+```
+
+**自动测试项**：
+| Challenge | 说明 |
+|-----------|------|
+| Ch1 | 正常条件 (vx=1.0) |
+| Ch2 | 单帧 spike 噪声 |
+| Ch3 × 5 | 持续噪声 std=[0.1, 0.3, 0.5, 1.0, 2.0] |
+| Ch4 × 5 | Scan dropout p=[0.1, 0.3, 0.5, 0.7, 0.9] |
+| Ch5 | 指令阶跃响应 (0→1.0) |
+| Ch6 | 噪声恢复 (clean→noisy→clean) |
+
+**输出**：`logs/rsl_rl/neuro_teacher/eval_comparison/comparison_<timestamp>.json`
+
+---
+
+## 6.6 噪声可视化 Demo (play_noise_demo.py)
+
+7 阶段确定性挑战序列，输出带标注的视频：
+
+```bash
+# Neuro Stage3
+python scripts/rsl_rl/play_noise_demo.py --headless --device cuda:1 --num_envs 2 \
+  --checkpoint <STAGE3_CKPT> \
+  --policy_type neuro --label "Stage3_Neuro" --dropout_prob 0.7 --seed 42
+
+
+python scripts/rsl_rl/play_noise_demo.py --headless --device cuda:0 --num_envs 2 \
+  --checkpoint logs/rsl_rl/neuro_teacher/2026-04-06_01-37-11_stage3_zacc_fixed/model_29998.pt \
+  --policy_type neuro --label "Stage3_Neuro" --dropout_prob 0.7
+
+# Teacher Baseline（同 seed 保证对比公平）
+python scripts/rsl_rl/play_noise_demo.py --headless --device cuda:1 --num_envs 2 \
+  --checkpoint <BASELINE_CKPT> \
+  --policy_type teacher --label "Baseline" --dropout_prob 0.7 --seed 42
+
+
+python scripts/rsl_rl/play_noise_demo.py --headless --device cuda:0 --num_envs 2 \
+  --checkpoint logs/rsl_rl/g1_rough/2026-04-06_19-07-05_baseline/model_29999.pt \
+  --policy_type teacher --label "Baseline" --dropout_prob 0.7
+```
+
+**输出**：`logs/rsl_rl/neuro_teacher/noise_demo/<label>.mp4`
+
+### 合并对比视频
+
+```bash
+ffmpeg -i logs/rsl_rl/neuro_teacher/noise_demo/Stage3_Neuro.mp4 \
+       -i logs/rsl_rl/neuro_teacher/noise_demo/Baseline.mp4 \
+       -filter_complex hstack \
+       logs/rsl_rl/neuro_teacher/noise_demo/comparison.mp4
+```
+
+---
+
 ## 7. 代码结构
 
 ```
 rsl_rl/modules/actor_critic_neuro.py   ← 核心架构
 rsl_rl/algorithms/ppo_neuro.py         ← PPO + neuro losses
 rsl_rl/storage/rollout_storage.py      ← z_acc_prev buffer
+scripts/rsl_rl/eval_neuro_compare.py   ← 鲁棒性评估（噪声梯度）
+scripts/rsl_rl/play_noise_demo.py      ← 噪声可视化 demo
 scripts/rsl_rl/play_ablation.py        ← 消融推理
 scripts/rsl_rl/causal_analysis.py      ← 因果分离分析
 scripts/rsl_rl/terrain_timeseries.py   ← 地形×难度 commitment 分析

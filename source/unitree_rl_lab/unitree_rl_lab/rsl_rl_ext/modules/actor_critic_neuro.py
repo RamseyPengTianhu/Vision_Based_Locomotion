@@ -56,9 +56,22 @@ class ActorCriticNeuro(nn.Module):
 
         self.dt = dt
         self.tau_target = tau_target
-        self.gate_temperature = gate_temperature
         self.action_readout_mode = action_readout_mode
         self.force_alpha = kwargs.get("force_alpha", None)  # None = learned, 0.0 = baseline
+
+        # Gate temperature: fixed (Stage 0-2) or learnable (Stage 3+)
+        self.learnable_temperature = kwargs.get("learnable_temperature", False)
+        if self.learnable_temperature:
+            import math as _math
+            _temp_init = max(min(gate_temperature, 1.99), 0.11)  # clamp to valid range
+            _w_init = _math.log((_temp_init - 0.1) / (2.1 - _temp_init))  # inverse sigmoid
+            self.w_temp = nn.Parameter(torch.tensor(_w_init, dtype=torch.float32))
+            print(f"[ActorCriticNeuro] Learnable temperature enabled, init={gate_temperature:.2f}")
+        else:
+            self.gate_temperature = gate_temperature
+
+        # Stage 4: Evidence collapse (soft continuous decay)
+        self.collapse_coef = kwargs.get("collapse_coef", 0.0)
 
         assert action_readout_mode in ["m", "s"], "action_readout_mode must be 'm' or 's'"
 
@@ -228,6 +241,29 @@ class ActorCriticNeuro(nn.Module):
         self.actor_safe.eval()
 
     # -------------------------------------------------------------------------
+    # Cross-stage checkpoint compatibility
+    # -------------------------------------------------------------------------
+    def load_state_dict(self, state_dict, strict=True):
+        """Handle missing keys when loading older-stage checkpoints.
+        
+        e.g. Stage 2 checkpoint won't have 'w_temp' (added in Stage 3).
+        We load with strict=False, then warn about genuinely missing keys.
+        """
+        result = super().load_state_dict(state_dict, strict=False)
+        # Expected missing keys when upgrading stages
+        expected_missing = {"w_temp"}
+        unexpected_missing = set(result.missing_keys) - expected_missing
+        if unexpected_missing:
+            print(f"[ActorCriticNeuro][Warning] Unexpected missing keys: {unexpected_missing}")
+        if result.missing_keys:
+            actual_missing = set(result.missing_keys) & expected_missing
+            if actual_missing:
+                print(f"[ActorCriticNeuro] New params initialized from scratch: {actual_missing}")
+        if result.unexpected_keys:
+            print(f"[ActorCriticNeuro][Warning] Unexpected keys in checkpoint: {result.unexpected_keys}")
+        return result
+
+    # -------------------------------------------------------------------------
     # Optional: load blind walking checkpoint into actor_safe
     # -------------------------------------------------------------------------
     def load_actor_safe_from_blind_ckpt(self, ckpt_path: str):
@@ -340,11 +376,29 @@ class ActorCriticNeuro(nn.Module):
 
             q_t = self.q_proj(n_t)                               # evidence sample
 
-            z_acc = (1.0 - beta) * z_acc + beta * q_t            # explicit accumulation in history
+            # -------------------------------------------------------------
+            # Stage 3 Fix: Double-counting prevention during persistent window
+            # -------------------------------------------------------------
+            if z_acc_init is None:
+                update_this_step = True
+            else:
+                update_this_step = (t == self.history_len - 1)
+
+            if update_this_step:
+                # Stage 4: Evidence Collapse — Soft Continuous Decay
+                # Applied ONCE per forward pass, together with z_acc update
+                if self.collapse_coef > 0.0 and last_alpha is not None:
+                    z_acc = z_acc * (1.0 - last_alpha * self.collapse_coef)
+                z_acc = (1.0 - beta) * z_acc + beta * q_t
 
             if force_alpha is None:
                 alpha_logit = self.meta_gate_zacc(z_acc)
-                alpha_t = torch.sigmoid(alpha_logit / self.gate_temperature)
+                # Learnable or fixed temperature
+                if self.learnable_temperature:
+                    temperature = torch.sigmoid(self.w_temp) * 2.0 + 0.1  # range [0.1, 2.1]
+                else:
+                    temperature = self.gate_temperature
+                alpha_t = torch.sigmoid(alpha_logit / temperature)
             else:
                 alpha_t = torch.full((B, 1), float(force_alpha), device=device, dtype=dtype)
 
@@ -391,10 +445,17 @@ class ActorCriticNeuro(nn.Module):
     #   final output is mu_exec
     # -------------------------------------------------------------------------
     def act(self, actor_obs, critic_obs=None, **kwargs):
-        # Only use persistent z_acc during rollout, NOT during update mini-batches
+        # Resolve z_acc_init for _forward_core
         z_acc_init = None
-        if self.persistent_z_acc and self._in_rollout:
-            z_acc_init = getattr(self, '_z_acc_persistent', None)
+        if self.persistent_z_acc:
+            if self._in_rollout:
+                # Rollout: z_acc was set by PPONeuro before this call
+                z_acc_init = getattr(self, '_z_acc_persistent', None)
+            elif actor_obs.shape[-1] > self.num_actor_obs:
+                # PPO update: z_acc is appended to the end of actor_obs
+                z_acc_init = actor_obs[:, -self.z_acc_dim:]
+                actor_obs = actor_obs[:, :-self.z_acc_dim]
+            # else: inference/eval mode — z_acc_init stays None, accumulate from window
         out = self._forward_core(actor_obs, force_alpha=self.force_alpha, z_acc_init=z_acc_init)
 
         self.last_z = out["last_z"]

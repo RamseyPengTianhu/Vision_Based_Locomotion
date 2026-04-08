@@ -66,6 +66,8 @@ class PPONeuro(PPO):
                 num_envs, z_acc_dim, device=self.device)
             self._z_acc_buffer = torch.zeros(
                 num_transitions_per_env, num_envs, z_acc_dim, device=self.device)
+            # Expand actor obs shape to carry z_acc alongside observations
+            actor_obs_shape = [actor_obs_shape[0] + z_acc_dim]
 
         self.storage = RolloutStorage(
             training_type,
@@ -86,8 +88,10 @@ class PPONeuro(PPO):
             self.transition.hidden_states = self.policy.get_hidden_states()
 
         # Pass persistent z_acc to policy before act
+        z_acc_input = None
         if self._persistent_z_acc and self._z_acc_state is not None:
-            self.policy._z_acc_persistent = self._z_acc_state.clone()
+            z_acc_input = self._z_acc_state.clone()
+            self.policy._z_acc_persistent = z_acc_input
             self._z_acc_buffer[self.storage.step].copy_(self._z_acc_state)
         self.policy._in_rollout = True  # enable persistent z_acc for rollout
 
@@ -102,6 +106,10 @@ class PPONeuro(PPO):
         # Save z_acc output for next step
         if self._persistent_z_acc and hasattr(self.policy, 'last_z_acc'):
             self._z_acc_state = self.policy.last_z_acc.detach()
+
+        # Append z_acc INPUT to obs so PPO update gets correct z_acc_init
+        if z_acc_input is not None:
+            obs = torch.cat([obs, z_acc_input], dim=-1)
 
         self.transition.observations = obs
         self.transition.privileged_observations = critic_obs
@@ -497,5 +505,9 @@ class PPONeuro(PPO):
             loss_dict["beta"] = beta
             tau_hat = -self.policy.dt / torch.log(torch.tensor(max(1.0 - beta, 1e-8))).item()
             loss_dict["tau_hat"] = tau_hat
+
+        if hasattr(self.policy, "w_temp"):
+            temperature = torch.sigmoid(self.policy.w_temp).item() * 2.0 + 0.1
+            loss_dict["gate_temperature"] = temperature
 
         return loss_dict

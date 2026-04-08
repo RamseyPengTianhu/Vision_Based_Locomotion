@@ -14,7 +14,7 @@ import unitree_rl_lab.rsl_rl_ext  # noqa: F401
 @configclass
 class BasePPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
-    max_iterations = 10000
+    max_iterations = 7500
     save_interval = 100
     experiment_name = ""  # same as task name
     empirical_normalization = False
@@ -51,9 +51,8 @@ class NeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
     action_readout_mode: str = "m"  # "m" | "s"
     force_alpha: float | None = None  # None = learned, 0.0 = baseline
     persistent_z_acc: bool = False  # True = cross-step z_acc accumulation
-    collapse_coef: float = 0.0  # 0.0 = no collapse, >0 = event-triggered z_acc decay
-    collapse_thr_on: float = 0.7   # tentative alpha must exceed this to trigger collapse
-    collapse_thr_off: float = 0.3  # alpha_prev must be below this to trigger collapse
+    collapse_coef: float = 0.0  # 0.0 = no collapse, >0 = soft continuous z_acc decay
+    learnable_temperature: bool = False  # True = w_temp is nn.Parameter (Stage 3+)
 
 @configclass
 class StudentNeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
@@ -69,7 +68,7 @@ class StudentNeuroPpoActorCriticCfg(RslRlPpoActorCriticCfg):
 # Stage 2: add L_orth + L_tau + L_gate_ent (resume from Stage 1)
 # Stage 3: persistent z_acc — cross-step evidence accumulation (resume from Stage 2)
 # Stage 4: z_acc collapse — evidence decay after commitment (resume from Stage 3)
-NEURO_STAGE = 3
+NEURO_STAGE = 5
 _STAGE_CFG = {
     0: dict(orth_coef=0.0,  cov_coef=0.0,  orth_warmup_iters=0,  learning_rate=1e-3,
             tau_coef=0.0, gate_entropy_coef=0.0, force_alpha=0.0, persistent_z_acc=False,
@@ -82,17 +81,20 @@ _STAGE_CFG = {
             collapse_coef=0.0),
     3: dict(orth_coef=0.01, cov_coef=0.001, orth_warmup_iters=0,   learning_rate=3e-4,
             tau_coef=1.0, gate_entropy_coef=0.01, force_alpha=None, persistent_z_acc=True,
-            collapse_coef=0.0),
+            collapse_coef=0.0, learnable_temperature=False),
     4: dict(orth_coef=0.01, cov_coef=0.001, orth_warmup_iters=0,   learning_rate=3e-4,
             tau_coef=1.0, gate_entropy_coef=0.01, force_alpha=None, persistent_z_acc=True,
-            collapse_coef=0.1, collapse_thr_on=0.7, collapse_thr_off=0.3),
+            collapse_coef=0.1, learnable_temperature=False),
+    5: dict(orth_coef=0.01, cov_coef=0.001, orth_warmup_iters=0,   learning_rate=3e-4,
+            tau_coef=1.0, gate_entropy_coef=0.01, force_alpha=None, persistent_z_acc=True,
+            collapse_coef=0.1, learnable_temperature=True),
 }
 _sc = _STAGE_CFG[NEURO_STAGE]
 
 @configclass
 class NeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
-    max_iterations = 10000
+    max_iterations = 7500
     save_interval = 100
     experiment_name = "neuro_teacher"
     # experiment_name = "ActorCriticTeacher"
@@ -108,8 +110,7 @@ class NeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         force_alpha=_sc["force_alpha"],
         persistent_z_acc=_sc["persistent_z_acc"],
         collapse_coef=_sc["collapse_coef"],
-        collapse_thr_on=_sc.get("collapse_thr_on", 0.7),
-        collapse_thr_off=_sc.get("collapse_thr_off", 0.3),
+        learnable_temperature=_sc.get("learnable_temperature", False),
         safe_ckpt_path="/home/tianhup/unitree_rl_lab/logs/rsl_rl/g1_rough/2026-03-12_01-05-02_blind_walking/model_5500.pt",
     )
     algorithm = RslRlPPONeuroAlgorithmCfg(
@@ -137,7 +138,7 @@ class NeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
 @configclass
 class StudentNeuroPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
-    max_iterations = 30000
+    max_iterations = 7500
     save_interval = 100
     experiment_name = "neuro_student"
     empirical_normalization = False
@@ -180,7 +181,7 @@ class TeacherPpoActorCriticCfg(RslRlPpoActorCriticCfg):
 @configclass
 class G1RoughPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
-    max_iterations = 20000
+    max_iterations = 7500
     save_interval = 50
     experiment_name = "g1_rough"
     empirical_normalization = False
